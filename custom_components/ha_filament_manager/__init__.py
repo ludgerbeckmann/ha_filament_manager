@@ -19,6 +19,8 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 
 from .ams import AmsTracker
+from .ams_memory import AmsMemory
+from .ams_sync import AmsSync
 from .cloud import CloudCoordinator, CloudRuntimeData, async_announce_updates, is_cloud_entry
 from .cloud_sync import CloudSync
 from .const import CARD_FILENAME, CARD_URL_PATH, CARD_VERSION, SIGNAL_SNAPSHOT_DIRTY
@@ -67,7 +69,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ams = AmsTracker(hass, manager)
     cloud = CloudSync(hass, manager, ams)
     printing = PrintNotifier(hass, manager)
-    runtime = FilamentRuntime(manager, ams, cloud, printing)
+    ams_sync = AmsSync(hass, manager, ams)
+    ams_memory = AmsMemory(hass)
+    runtime = FilamentRuntime(manager, ams, cloud, ams_sync, ams_memory, printing)
     entry.runtime_data = runtime
 
     async_sync_devices(hass, entry, manager)
@@ -75,6 +79,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Only follow the AMS and the cloud once the entities exist to receive their updates.
     await ams.async_start()
     await cloud.async_start()
+    await ams_sync.async_start()
+    await ams_memory.async_start()
     printing.reconfigure()
 
     def _changed(structure: bool) -> None:
@@ -85,6 +91,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             sync()
         ams.reconfigure()
         cloud.reconfigure()
+        ams_sync.reconfigure()
+        ams_memory.reconfigure()
         printing.reconfigure()
         # Entity ids of new entities are only known now.
         async_dispatcher_send(hass, SIGNAL_SNAPSHOT_DIRTY)
@@ -92,6 +100,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(manager.async_add_listener(_changed))
     entry.async_on_unload(ams.async_stop)
     entry.async_on_unload(cloud.async_stop)
+    entry.async_on_unload(ams_sync.async_stop)
+    entry.async_on_unload(ams_memory.async_stop)
+    entry.async_on_unload(ams_memory.async_flush)
     entry.async_on_unload(printing.async_stop)
     entry.async_on_unload(manager.async_flush)  # a change of the last second must not be lost
     return True

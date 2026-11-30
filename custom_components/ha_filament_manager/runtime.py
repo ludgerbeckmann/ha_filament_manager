@@ -5,6 +5,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .ams import AmsTracker
+from .ams_memory import AmsMemory
+from .ams_sync import AmsSync
 from .cloud_sync import CloudSync
 from .const import DOMAIN
 from .printing import PrintNotifier
@@ -18,6 +20,8 @@ class FilamentRuntime:
     manager: FilamentManager
     ams: AmsTracker
     cloud: CloudSync
+    ams_sync: AmsSync
+    ams_memory: AmsMemory
     printing: PrintNotifier
     # Called (without arguments) whenever boxes or spools were added, changed or removed.
     syncers: list[Callable[[], None]] = field(default_factory=list)

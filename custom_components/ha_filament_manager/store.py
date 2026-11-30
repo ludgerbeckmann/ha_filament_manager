@@ -122,6 +122,19 @@ class PrintSettings:
         return cls(**{key: value for key, value in raw.items() if key in known})
 
 
+@dataclass
+class AmsSettings:
+    """The AMS comparison: keep the spools in step with what the AMS reports."""
+
+    enabled: bool = False
+    box: str | None = None  # where spools found in the AMS are put; None = the box "AMS" (created if needed)
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> AmsSettings:
+        known = {f.name for f in fields(cls)}
+        return cls(**{key: value for key, value in raw.items() if key in known})
+
+
 # What update_box / update_spool may change (everything but the id).
 BOX_FIELDS = {f.name for f in fields(Box)} - {"id"}
 SPOOL_FIELDS = {f.name for f in fields(Spool)} - {"id"}
@@ -137,6 +150,7 @@ class FilamentManager:
         self.spools: dict[str, Spool] = {}
         self.print_settings = PrintSettings()
         self.alert_settings = AlertSettings()
+        self.ams_settings = AmsSettings()
         self._listeners: list[Callable[[bool], None]] = []
 
     # ------------------------------------------------------------ persistence
@@ -147,6 +161,7 @@ class FilamentManager:
         self.boxes = {box["id"]: Box.from_dict(box) for box in raw.get("boxes", [])}
         self.spools = {spool["id"]: Spool.from_dict(spool) for spool in raw.get("spools", [])}
         self.print_settings = PrintSettings.from_dict(raw.get("print_notification", {}))
+        self.ams_settings = AmsSettings.from_dict(raw.get("ams_sync", {}))
         if "alerts" in raw:
             self.alert_settings = AlertSettings.from_dict(raw["alerts"])
         else:
@@ -163,6 +178,7 @@ class FilamentManager:
             "spools": [asdict(spool) for spool in self.spools.values()],
             "print_notification": asdict(self.print_settings),
             "alerts": asdict(self.alert_settings),
+            "ams_sync": asdict(self.ams_settings),
         }
 
     @callback
@@ -415,6 +431,18 @@ class FilamentManager:
             setattr(self.print_settings, key, value)
         self._changed(structure=True)
         return self.print_settings
+
+    @callback
+    def set_ams_settings(self, *, enabled: bool | None = None, box: str | None = None) -> AmsSettings:
+        """Switch the AMS comparison on or off and choose where new spools go ("" = the box "AMS")."""
+        if enabled is not None:
+            self.ams_settings.enabled = bool(enabled)
+        if box is not None:
+            if box and box not in self.boxes:
+                raise FilamentError("box_not_found")
+            self.ams_settings.box = box or None
+        self._changed(structure=True)
+        return self.ams_settings
 
     # --------------------------------------------------------------- snapshots
 
