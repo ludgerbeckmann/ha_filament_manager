@@ -155,6 +155,37 @@ Drucker-Symbol der Spule. Ohne ha-bambulab ändert sich nichts.
 - Beim Auffüllen (`refill_spool`) wird die gemerkte RFID
   vergessen, sodass eine neue Spule im selben Slot sauber erkannt wird.
 
+### AMS-Abgleich (optional)
+
+Statt jede Spule von Hand einem Slot zuzuordnen, kann der Filament Manager den
+Bestand mit dem AMS abgleichen (Karte → Stift-Symbol → **AMS-Abgleich**, oder
+der Dienst `set_ams_sync`). Der Abgleich ist standardmäßig aus. Eingeschaltet
+gilt, was das AMS meldet:
+
+- **Spulen mit RFID** (original Bambu-Spulen) folgen ihrem Slot: Steckst du eine
+  bekannte Spule in einen anderen Slot, auch in ein anderes AMS, wandert sie in
+  der Karte mit.
+- **Neue Spule im AMS:** Passt eine freie Spule aus deinen Boxen (Hersteller
+  Bambu Lab, gleiches Material und gleiche Farbe), wird diese mit der RFID
+  verbunden. Sonst legt der Filament Manager die Spule aus den AMS-Daten (Material,
+  Variante, Farbe, Restmenge) neu an, in der Box, die du im Dialog wählst
+  (Standard: eine Box „AMS“, die bei Bedarf angelegt wird).
+- **Ein Slot, der länger als eine Minute leer bleibt**, gibt seine Spule frei.
+  Ein kurzes Leersein beim Filamentwechsel ändert nichts.
+- **Spulen ohne RFID** lassen sich nicht erkennen und werden nie automatisch
+  verändert. Ist der Drucker nicht erreichbar, ändert sich ebenfalls nichts.
+
+Die Restmenge von Spulen mit RFID folgt dem AMS-Wert wie oben beschrieben.
+
+### Letzter Stand bei ausgeschaltetem Drucker
+
+Ist der Drucker aus oder gerade Home Assistant neu gestartet, melden die Sensoren
+von ha-bambulab „nicht verfügbar“. Der AMS-Abschnitt der Karte zeigt dann den
+**zuletzt bekannten Stand** der Slots (Farbe, Name, Füllstand) sowie die letzten
+Werte für Temperatur und Luftfeuchtigkeit des AMS, abgeblendet und mit dem Zusatz
+„zuletzt bekannt“. Der Stand bleibt auch über Neustarts erhalten. Slots, die
+noch nie Daten hatten und keine zugeordnete Spule haben, heißen „Unbekannt“.
+
 Die Idee, AMS-Slots auszulesen, stammt aus
 [Bambu Filaments](https://github.com/Timmes123/ha-bambu-filaments) (MIT,
 © 2026 Timmes123). Es werden keine Cloud-Zugangsdaten benötigt – alle Daten

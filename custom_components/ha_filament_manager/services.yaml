@@ -360,3 +360,14 @@ set_alert_notifications:
       required: false
       selector:
         boolean:
+
+set_ams_sync:
+  fields:
+    enabled:
+      required: false
+      selector:
+        boolean:
+    box:
+      required: false
+      selector:
+        text:
