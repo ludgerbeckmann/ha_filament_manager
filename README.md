@@ -317,6 +317,11 @@ Manager den Fortschritt eines Drucks als **Live Activity auf iPhone und iPad**
 - Der Fortschritt beginnt bei **0 %**: Behält der Drucker nach dem letzten
   Druck noch die „100 %“ im Sensor, werden sie nicht in die erste
   Benachrichtigung übernommen.
+- Ein Drucker, der kurz „nicht verfügbar“ oder „offline“ meldet (WLAN, Cloud-Verbindung),
+  behält seine Live Activity: sie wird erst nach drei Minuten ohne Status entfernt.
+  Das Ende eines Drucks wird nur einmal gemeldet – nicht erneut, wenn der Drucker
+  nach dem Einschalten oder nach einem Neustart von Home Assistant noch den letzten
+  fertigen Druck meldet.
 - Am Ende wird die Live Activity entfernt und durch `✅ … Druck fertig` bzw.
   `❌ … Druck fehlgeschlagen` ersetzt. Geht der Drucker auf Leerlauf oder
   offline, verschwindet sie ebenfalls.
