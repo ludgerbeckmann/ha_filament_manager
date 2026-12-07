@@ -367,6 +367,13 @@ Material/Farbe, Füllstandsbalken mit Prozent und Gramm und – wenn sie laut
 Kopplung mit Bambu Lab im Drucker steckt – ein Drucker-Symbol. Verschlossene
 Spulen stehen im Bereich **Vorrat**.
 
+Unter dem Boxnamen steht in einer kleinen zweiten Zeile die Spulenzahl (bei
+gesetztem Limit, z. B. `3/4`) und – wenn alle Spulen der Box dasselbe Material
+haben – das Material (z. B. `PETG`), auch wenn die Box eingeklappt ist. Sind die
+Materialien gemischt, entfällt die Angabe; unterscheiden sich nur die Varianten,
+steht das Material ohne Variante da. Das gilt entsprechend für eine AMS-Einheit.
+Lange Spulennamen laufen über zwei Zeilen, bevor sie abgeschnitten werden.
+
 - `group_by: box` gruppiert nach Box, `material` nach Materialtyp (die Zeile
   zeigt dann zusätzlich Box und Luftfeuchtigkeit), `none` zeigt eine flache
   Liste.
