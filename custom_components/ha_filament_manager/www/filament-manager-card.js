@@ -405,6 +405,20 @@ class FilamentManagerCard extends HTMLElement {
     return `<span class="box-title"><span class="box-name">${esc(name)}</span>${line ? `<span class="box-meta">${esc(line)}</span>` : ""}</span>`;
   }
 
+  /**
+   * The values for the small line below a name, without those the name already
+   * says ("Elegoo PETG Gelb" needs neither "PETG" nor "Gelb" again). Names are
+   * compared word by word, so "Lieblingsrot" does not count as "Rot".
+   */
+  _newInfo(name, ...values) {
+    const words = new Set(String(name || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+    return values.filter((value) => {
+      if (!value) return false;
+      const parts = String(value).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      return !parts.length || !parts.every((part) => words.has(part));
+    });
+  }
+
   _swatch(spool, size = "") {
     const color = swatchFor(spool.color);
     const transparent = color === "transparent";
@@ -435,7 +449,7 @@ class FilamentManagerCard extends HTMLElement {
     const printer = spool.in_printer
       ? `<ha-icon class="printer-badge" icon="mdi:printer-3d" title="Im Drucker${spool.ams_slot ? ` (${esc(spool.ams_slot)})` : ""}"></ha-icon>`
       : "";
-    const meta = [this._materialLabel(spool), spool.color, showBox ? spool.boxName : null].filter(Boolean).join(" · ") || "&nbsp;";
+    const meta = [...this._newInfo(spool.name, this._materialLabel(spool), spool.color), showBox ? spool.boxName : null].filter(Boolean).join(" · ");
     const edit = this._editMode && this._canManage();
 
     return `
@@ -443,7 +457,7 @@ class FilamentManagerCard extends HTMLElement {
         ${this._swatch(spool)}
         <div class="info">
           <div class="name">${esc(spool.name)}</div>
-          <div class="meta">${esc(meta)}</div>
+          ${meta ? `<div class="meta">${esc(meta)}</div>` : ""}
         </div>
         ${printer}
         <div class="progress-col">
@@ -479,7 +493,7 @@ class FilamentManagerCard extends HTMLElement {
     const edit = this._editMode && this._canManage();
     const first = spools[0];
     const last = spools[spools.length - 1];
-    const meta = [this._materialLabel(first), first.color, first.manufacturer, `${first.total_weight} g`].filter(Boolean).join(" · ");
+    const meta = [...this._newInfo(first.name, this._materialLabel(first), first.color, first.manufacturer), `${first.total_weight} g`].join(" · ");
     const actions =
       spools.length === 1
         ? this._actions(

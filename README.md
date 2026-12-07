@@ -373,6 +373,9 @@ haben – das Material (z. B. `PETG`), auch wenn die Box eingeklappt ist. Sind d
 Materialien gemischt, entfällt die Angabe; unterscheiden sich nur die Varianten,
 steht das Material ohne Variante da. Das gilt entsprechend für eine AMS-Einheit.
 Lange Spulennamen laufen über zwei Zeilen, bevor sie abgeschnitten werden.
+Die kleine Zeile unter einem Spulennamen nennt nur, was der Name nicht schon sagt:
+Bei „Elegoo PETG Gelb“ entfallen Material und Farbe (der Farbpunkt zeigt sie ohnehin),
+bei „Mein Lieblingsrot“ stehen `PETG · Rot` darunter.
 
 - `group_by: box` gruppiert nach Box, `material` nach Materialtyp (die Zeile
   zeigt dann zusätzlich Box und Luftfeuchtigkeit), `none` zeigt eine flache
