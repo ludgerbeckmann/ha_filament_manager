@@ -385,6 +385,26 @@ class FilamentManagerCard extends HTMLElement {
     return [spool.material, spool.variant].filter(Boolean).join(" ");
   }
 
+  /**
+   * What all given spools have in common, for the second line of a header: the
+   * material with its variant ("PETG CF"), else just the material ("PLA") when
+   * only the variants differ, else nothing (a box with different materials).
+   */
+  _commonMaterial(spools) {
+    const items = spools.filter(Boolean);
+    if (!items.length) return "";
+    const labels = new Set(items.map((item) => this._materialLabel(item)));
+    if (labels.size === 1) return [...labels][0];
+    const materials = new Set(items.map((item) => item.material));
+    return materials.size === 1 ? [...materials][0] : "";
+  }
+
+  /** The two-line title of a header: the name and, below, a small line like "4/4 · PETG". */
+  _headerTitle(name, ...meta) {
+    const line = meta.filter(Boolean).join(" · ");
+    return `<span class="box-title"><span class="box-name">${esc(name)}</span>${line ? `<span class="box-meta">${esc(line)}</span>` : ""}</span>`;
+  }
+
   _swatch(spool, size = "") {
     const color = swatchFor(spool.color);
     const transparent = color === "transparent";
@@ -508,7 +528,7 @@ class FilamentManagerCard extends HTMLElement {
     const dots = collapsed
       ? `<div class="box-swatches">${group.spools.map((spool) => this._swatch(spool, "mini-")).join("")}</div>`
       : "";
-    const limit = group.isBox && group.spool_limit ? ` (${group.spools.length}/${group.spool_limit})` : "";
+    const limit = group.isBox && group.spool_limit ? `${group.spools.length}/${group.spool_limit}` : "";
     const boxActions =
       edit && group.isBox
         ? this._actions(
@@ -521,7 +541,7 @@ class FilamentManagerCard extends HTMLElement {
       <div class="box-header ${edit ? "edit" : ""}" data-toggle-box="${esc(group.key)}" title="${collapsed ? "Spulen anzeigen" : "Spulen ausblenden"}">
         <ha-icon class="box-toggle" icon="${collapsed ? "mdi:chevron-right" : "mdi:chevron-down"}"></ha-icon>
         <ha-icon class="box-icon" icon="${group.icon}"></ha-icon>
-        <span class="box-name">${esc(group.name)}${esc(limit)}</span>
+        ${this._headerTitle(group.name, limit, group.isBox ? this._commonMaterial(group.spools) : "")}
         ${dots}
         ${temperature}
         ${humidity}
@@ -555,7 +575,7 @@ class FilamentManagerCard extends HTMLElement {
       <div class="box-header" data-toggle-box="${esc(key)}" title="${collapsed ? "Slots anzeigen" : "Slots ausblenden"}">
         <ha-icon class="box-toggle" icon="${collapsed ? "mdi:chevron-right" : "mdi:chevron-down"}"></ha-icon>
         <ha-icon class="box-icon" icon="mdi:printer-3d-nozzle-outline"></ha-icon>
-        <span class="box-name">${esc(unit.name)}</span>
+        ${this._headerTitle(unit.name, this._commonMaterial(unit.slots.filter((slot) => !slot.empty && !slot.unknown).map((slot) => (slot.spool ? slot.spool : { material: slot.type, variant: "" }))))}
         ${dots}${unit.stale ? `<ha-icon class="stale-icon" icon="mdi:history" title="Der Drucker ist nicht erreichbar – zuletzt bekannter Stand"></ha-icon>` : ""}${temperature}${humidity}
       </div>
       ${collapsed ? "" : rows}
@@ -744,7 +764,9 @@ class FilamentManagerCard extends HTMLElement {
         }
         .box-toggle { --mdc-icon-size: 20px; flex: none; }
         .box-icon { --mdc-icon-size: 18px; }
-        .box-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .box-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+        .box-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .box-meta { font-size: 0.8em; font-weight: 400; line-height: 1.2; }
         .box-swatches { display: flex; align-items: center; gap: 3px; margin-right: 6px; flex: none; }
         .mini-swatch {
           width: 10px;
@@ -787,11 +809,14 @@ class FilamentManagerCard extends HTMLElement {
           background-position: 0 0, 0 3px, 3px -3px, -3px 0;
         }
         .info { flex: 1 1 auto; min-width: 0; }
+        /* A long name wraps to a second line before it is cut off. */
         .name {
           color: var(--primary-text-color);
           overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
+          display: -webkit-box;
+          -webkit-box-orient: vertical;
+          -webkit-line-clamp: 2;
+          overflow-wrap: anywhere;
         }
         .meta { color: var(--secondary-text-color); font-size: 0.85em; }
         .progress-col {
@@ -799,7 +824,7 @@ class FilamentManagerCard extends HTMLElement {
           flex-direction: column;
           align-items: stretch;
           gap: 4px;
-          width: 40%;
+          width: 104px; /* about as wide as the two numbers below the bar, so the name gets the rest */
           flex: none;
         }
         .track {
