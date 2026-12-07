@@ -386,23 +386,28 @@ class FilamentManagerCard extends HTMLElement {
   }
 
   /**
-   * What all given spools have in common, for the second line of a header: the
-   * material with its variant ("PETG CF"), else just the material ("PLA") when
-   * only the variants differ, else nothing (a box with different materials).
+   * The second line of a header: per material its name followed by a dot for
+   * each spool in the colour of that spool ("PETG ●●●  PLA ●"), so a box shows
+   * what is in it at a glance, also when it is collapsed. `items` are
+   * {material, swatch} (the swatch is ready-made HTML); materials are sorted.
    */
-  _commonMaterial(spools) {
-    const items = spools.filter(Boolean);
-    if (!items.length) return "";
-    const labels = new Set(items.map((item) => this._materialLabel(item)));
-    if (labels.size === 1) return [...labels][0];
-    const materials = new Set(items.map((item) => item.material));
-    return materials.size === 1 ? [...materials][0] : "";
+  _materialLine(items) {
+    const groups = new Map();
+    for (const item of items) {
+      const key = item.material || "–";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item.swatch);
+    }
+    if (!groups.size) return "";
+    const parts = [...groups]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([material, dots]) => `<span class="mat-group"><span class="mat-name">${esc(material)}</span><span class="mat-dots">${dots.join("")}</span></span>`);
+    return `<span class="box-sub">${parts.join("")}</span>`;
   }
 
-  /** The two-line title of a header: the name and, below, a small line like "4/4 · PETG". */
-  _headerTitle(name, ...meta) {
-    const line = meta.filter(Boolean).join(" · ");
-    return `<span class="box-title"><span class="box-name">${esc(name)}</span>${line ? `<span class="box-meta">${esc(line)}</span>` : ""}</span>`;
+  /** The two-line title of a header: the name (with the number of spools) and, below, the materials with their dots. */
+  _headerTitle(name, subHtml = "") {
+    return `<span class="box-title"><span class="box-name">${esc(name)}</span>${subHtml}</span>`;
   }
 
   /**
@@ -539,10 +544,8 @@ class FilamentManagerCard extends HTMLElement {
              <span class="box-humidity-value">${group.temperatureValue !== null ? `${Math.round(group.temperatureValue)} ${esc(group.temperatureUnit)}` : "–"}</span>
            </span>`
         : "";
-    const dots = collapsed
-      ? `<div class="box-swatches">${group.spools.map((spool) => this._swatch(spool, "mini-")).join("")}</div>`
-      : "";
-    const limit = group.isBox && group.spool_limit ? `${group.spools.length}/${group.spool_limit}` : "";
+    const count = group.isBox && group.spool_limit ? ` (${group.spools.length}/${group.spool_limit})` : ` (${group.spools.length})`;
+    const line = this._materialLine(group.spools.map((spool) => ({ material: spool.material, swatch: this._swatch(spool, "mini-") })));
     const boxActions =
       edit && group.isBox
         ? this._actions(
@@ -555,8 +558,7 @@ class FilamentManagerCard extends HTMLElement {
       <div class="box-header ${edit ? "edit" : ""}" data-toggle-box="${esc(group.key)}" title="${collapsed ? "Spulen anzeigen" : "Spulen ausblenden"}">
         <ha-icon class="box-toggle" icon="${collapsed ? "mdi:chevron-right" : "mdi:chevron-down"}"></ha-icon>
         <ha-icon class="box-icon" icon="${group.icon}"></ha-icon>
-        ${this._headerTitle(group.name, limit, group.isBox ? this._commonMaterial(group.spools) : "")}
-        ${dots}
+        ${this._headerTitle(`${group.name}${count}`, line)}
         ${temperature}
         ${humidity}
         ${boxActions}
@@ -583,14 +585,21 @@ class FilamentManagerCard extends HTMLElement {
       unit.temperatureValue !== null ? `${Math.round(unit.temperatureValue)} ${esc(unit.temperatureUnit)}` : "–"
     );
     const humidity = climate("mdi:water-percent", unit.humidity_entity, unit.humidityValue !== null ? `${Math.round(unit.humidityValue)}%` : "–");
-    const dots = collapsed ? `<div class="box-swatches">${unit.slots.filter((slot) => !slot.empty && !slot.unknown).map((slot) => this._rawSwatch(slot.spool ? swatchFor(slot.spool.color) : slot.color, "mini-")).join("")}</div>` : "";
+    const line = this._materialLine(
+      unit.slots
+        .filter((slot) => !slot.empty && !slot.unknown)
+        .map((slot) => ({
+          material: slot.spool ? slot.spool.material : slot.type,
+          swatch: this._rawSwatch(slot.spool ? swatchFor(slot.spool.color) : slot.color, "mini-"),
+        }))
+    );
     const rows = unit.slots.map((slot) => this._renderAmsSlot(slot, edit)).join("");
     return `
       <div class="box-header" data-toggle-box="${esc(key)}" title="${collapsed ? "Slots anzeigen" : "Slots ausblenden"}">
         <ha-icon class="box-toggle" icon="${collapsed ? "mdi:chevron-right" : "mdi:chevron-down"}"></ha-icon>
         <ha-icon class="box-icon" icon="mdi:printer-3d-nozzle-outline"></ha-icon>
-        ${this._headerTitle(unit.name, this._commonMaterial(unit.slots.filter((slot) => !slot.empty && !slot.unknown).map((slot) => (slot.spool ? slot.spool : { material: slot.type, variant: "" }))))}
-        ${dots}${unit.stale ? `<ha-icon class="stale-icon" icon="mdi:history" title="Der Drucker ist nicht erreichbar – zuletzt bekannter Stand"></ha-icon>` : ""}${temperature}${humidity}
+        ${this._headerTitle(unit.name, line)}
+        ${unit.stale ? `<ha-icon class="stale-icon" icon="mdi:history" title="Der Drucker ist nicht erreichbar – zuletzt bekannter Stand"></ha-icon>` : ""}${temperature}${humidity}
       </div>
       ${collapsed ? "" : rows}
     `;
@@ -628,15 +637,14 @@ class FilamentManagerCard extends HTMLElement {
 
   _renderStock(stock) {
     const collapsed = this._isCollapsed("stock");
-    // One dot per colour, however many spools there are of it.
-    const colours = [...new Map(stock.map((spool) => [(spool.color || "").toLowerCase(), spool])).values()];
-    const dots = collapsed ? `<div class="box-swatches">${colours.map((spool) => this._swatch(spool, "mini-")).join("")}</div>` : "";
+    // One dot per material and colour, however many spools there are of it.
+    const kinds = [...new Map(stock.map((spool) => [`${spool.material}|${(spool.color || "").toLowerCase()}`, spool])).values()];
+    const line = this._materialLine(kinds.map((spool) => ({ material: spool.material, swatch: this._swatch(spool, "mini-") })));
     return `
       <div class="box-header" data-toggle-box="stock" title="${collapsed ? "Vorrat anzeigen" : "Vorrat ausblenden"}">
         <ha-icon class="box-toggle" icon="${collapsed ? "mdi:chevron-right" : "mdi:chevron-down"}"></ha-icon>
         <ha-icon class="box-icon" icon="mdi:package-variant-closed"></ha-icon>
-        <span class="box-name">Vorrat (${stock.length})</span>
-        ${dots}
+        ${this._headerTitle(`Vorrat (${stock.length})`, line)}
       </div>
       ${collapsed ? "" : this._stockGroups(stock).map((spools) => this._renderStockRow(spools)).join("")}
     `;
@@ -780,7 +788,10 @@ class FilamentManagerCard extends HTMLElement {
         .box-icon { --mdc-icon-size: 18px; }
         .box-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
         .box-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .box-meta { font-size: 0.8em; font-weight: 400; line-height: 1.2; }
+        /* Second line of a header: each material with a dot per spool, wrapping when there are many. */
+        .box-sub { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 3px; font-size: 0.8em; font-weight: 400; line-height: 1.2; }
+        .mat-group { display: inline-flex; align-items: center; gap: 6px; }
+        .mat-dots { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; }
         .box-swatches { display: flex; align-items: center; gap: 3px; margin-right: 6px; flex: none; }
         .mini-swatch {
           width: 10px;
@@ -879,7 +890,6 @@ class FilamentManagerCard extends HTMLElement {
           .row.edit .actions { order: 6; flex: none; margin-left: auto; gap: 10px; }
           .row.edit .actions ha-icon, .box-header.edit .actions ha-icon { --mdc-icon-size: 24px; }
           .box-header.edit { flex-wrap: wrap; row-gap: 4px; }
-          .box-header.edit .box-swatches { display: none; }
           .box-header.edit .actions { gap: 10px; margin-left: auto; }
         }
         /* Black and dark spools must stay visible on a dark card. */

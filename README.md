@@ -367,11 +367,12 @@ Material/Farbe, Füllstandsbalken mit Prozent und Gramm und – wenn sie laut
 Kopplung mit Bambu Lab im Drucker steckt – ein Drucker-Symbol. Verschlossene
 Spulen stehen im Bereich **Vorrat**.
 
-Unter dem Boxnamen steht in einer kleinen zweiten Zeile die Spulenzahl (bei
-gesetztem Limit, z. B. `3/4`) und – wenn alle Spulen der Box dasselbe Material
-haben – das Material (z. B. `PETG`), auch wenn die Box eingeklappt ist. Sind die
-Materialien gemischt, entfällt die Angabe; unterscheiden sich nur die Varianten,
-steht das Material ohne Variante da. Das gilt entsprechend für eine AMS-Einheit.
+Hinter dem Boxnamen steht die Zahl der Spulen (`(3)`, bei gesetztem Limit `(3/4)`).
+In einer kleinen zweiten Zeile folgt je **Material** sein Name mit einem farbigen
+Punkt pro Spule, z. B. `PETG ●●●  PLA ●` – so siehst du auf einen Blick, was in der
+Box liegt, auch wenn sie eingeklappt ist. Bei mehreren Materialien stehen mehrere
+Gruppen nebeneinander (und brechen bei Platzmangel um). Das gilt ebenso für eine
+AMS-Einheit und für den Vorrat (dort ein Punkt je Material und Farbe).
 Lange Spulennamen laufen über zwei Zeilen, bevor sie abgeschnitten werden.
 Die kleine Zeile unter einem Spulennamen nennt nur, was der Name nicht schon sagt:
 Bei „Elegoo PETG Gelb“ entfallen Material und Farbe (der Farbpunkt zeigt sie ohnehin),
