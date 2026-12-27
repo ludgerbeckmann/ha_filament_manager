@@ -3,3 +3,6 @@ home-assistant-frontend==20260826.7
 pytest==9.0.3
 pytest-asyncio==1.4.0
 pytest-homeassistant-custom-component==0.13.367
+
+# The test plugin does not pin it; habluetooth 10 breaks the plugin's Bluetooth mock (2026-12).
+habluetooth==7.2.1
