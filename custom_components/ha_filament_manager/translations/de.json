@@ -376,6 +376,20 @@
       "description": "Zeigt eine Beispiel-Live-Activity auf den gewählten Zielen und entfernt sie nach 30 Sekunden wieder.",
       "fields": {}
     },
+    "set_ams_sync": {
+      "name": "AMS abgleichen",
+      "description": "Schaltet den AMS-Abgleich ein oder aus: Spulen folgen den AMS-Slots anhand ihrer RFID, im AMS gefundene Spulen werden übernommen.",
+      "fields": {
+        "enabled": {
+          "name": "Aktiv",
+          "description": "Das AMS mit dem Bestand abgleichen."
+        },
+        "box": {
+          "name": "Box",
+          "description": "Die Box für aus dem AMS übernommene Spulen (ID); leer = die Box „AMS“."
+        }
+      }
+    },
     "set_alert_notifications": {
       "name": "Warn-Benachrichtigungen einrichten",
       "description": "Wohin Feuchtewarnungen (Boxen) und Bestandswarnungen (Spulen) gesendet werden – eine Einstellung für alle.",

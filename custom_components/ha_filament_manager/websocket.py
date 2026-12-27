@@ -114,7 +114,8 @@ def build_snapshot(hass: HomeAssistant, runtime: FilamentRuntime) -> dict[str, A
         "boxes": boxes,
         "spools": spools,
         "slots": slot_entities(hass),
-        "ams": ams_units(hass),
+        "ams": _ams_with_memory(hass, runtime),
+        "ams_sync": {"enabled": manager.ams_settings.enabled, "box": manager.ams_settings.box},
         "printers": [
             {"serial": printer.serial, "name": printer.name, "entities": printer_entities(hass, printer.serial)}
             for printer in printers(hass)
@@ -126,6 +127,17 @@ def build_snapshot(hass: HomeAssistant, runtime: FilamentRuntime) -> dict[str, A
             "persistent": manager.alert_settings.persistent,
         },
     }
+
+
+def _ams_with_memory(hass: HomeAssistant, runtime: FilamentRuntime) -> list[dict[str, Any]]:
+    """The AMS units with what their sensors reported last (shown while the printer is not reachable)."""
+    units = ams_units(hass)
+    for unit in units:
+        unit["humidity_last"] = runtime.ams_memory.climate(unit["humidity_entity"])
+        unit["temperature_last"] = runtime.ams_memory.climate(unit["temperature_entity"])
+        for slot in unit["slots"]:
+            slot["last"] = runtime.ams_memory.tray(slot["entity_id"])
+    return units
 
 
 @callback

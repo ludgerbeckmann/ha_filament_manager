@@ -41,6 +41,7 @@ from .const import (
     SERVICE_REMOVE_BOX,
     SERVICE_REMOVE_SPOOL,
     SERVICE_SET_ALERT_NOTIFICATIONS,
+    SERVICE_SET_AMS_SYNC,
     SERVICE_SET_PRINT_NOTIFICATION,
     SERVICE_TEST_PRINT_NOTIFICATION,
     SERVICE_UNLOAD_SPOOL,
@@ -120,6 +121,12 @@ ALERT_NOTIFICATIONS_SCHEMA = vol.Schema(
     {
         vol.Optional(CONF_NOTIFY_TARGETS): _ENTITY_LIST,
         vol.Optional(CONF_PERSISTENT_NOTIFICATION): cv.boolean,
+    }
+)
+AMS_SYNC_SCHEMA = vol.Schema(
+    {
+        vol.Optional("enabled"): cv.boolean,
+        vol.Optional("box"): vol.Any(cv.string, None),
     }
 )
 EMPTY_SCHEMA = vol.Schema({})
@@ -250,6 +257,12 @@ def async_register_services(hass: HomeAssistant) -> None:
             targets=call.data.get(CONF_NOTIFY_TARGETS), persistent=call.data.get(CONF_PERSISTENT_NOTIFICATION)
         )
 
+    async def set_ams_sync(call: ServiceCall) -> None:
+        runtime = _runtime(hass)
+        box = call.data.get("box")
+        box_id = box_of(call, runtime) if box else box  # None: unchanged, "": back to the box "AMS"
+        _guard(lambda: runtime.manager.set_ams_settings(enabled=call.data.get("enabled"), box=box_id))
+
     async def test_print_notification(call: ServiceCall) -> None:
         runtime = _runtime(hass)
         if not runtime.manager.print_settings.targets:
@@ -258,6 +271,7 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     for name, handler, schema in (
         (SERVICE_SET_ALERT_NOTIFICATIONS, set_alert_notifications, ALERT_NOTIFICATIONS_SCHEMA),
+        (SERVICE_SET_AMS_SYNC, set_ams_sync, AMS_SYNC_SCHEMA),
         (SERVICE_SET_PRINT_NOTIFICATION, set_print_notification, PRINT_NOTIFICATION_SCHEMA),
         (SERVICE_TEST_PRINT_NOTIFICATION, test_print_notification, EMPTY_SCHEMA),
         (SERVICE_LOAD_SPOOL, load_spool, LOAD_SCHEMA),

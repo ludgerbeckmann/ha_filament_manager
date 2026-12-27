@@ -278,41 +278,61 @@ class FilamentManagerCard extends HTMLElement {
       spools,
       slots: snapshot.slots || [],
       ams: this._collectAms(snapshot.ams || [], spools, states),
+      amsSync: snapshot.ams_sync || null,
       cloud: snapshot.cloud,
       print: snapshot.print_notification,
       alerts: snapshot.alerts,
     };
   }
 
-  /** The AMS units of the Bambu Lab integration with the live state of their trays. */
+  /**
+   * The AMS units of the Bambu Lab integration with the state of their trays.
+   * While the printer is not reachable the sensors are "unavailable"; the last
+   * state the integration remembered (`last`) is shown then, marked as stale.
+   */
   _collectAms(units, spools, states) {
-    const number = (entityId) => {
-      const value = entityId && states[entityId] ? Number(states[entityId].state) : NaN;
-      return Number.isFinite(value) ? value : null;
+    const unavailable = (state) => !state || state.state === "unavailable" || state.state === "unknown";
+    const climate = (entityId, last) => {
+      const state = entityId ? states[entityId] : undefined;
+      const live = !unavailable(state);
+      const source = live ? { value: state.state, unit: state.attributes.unit_of_measurement } : last;
+      const value = source ? Number(source.value) : NaN;
+      return { value: Number.isFinite(value) ? value : null, unit: (source && source.unit) || "", stale: !live && !!source };
     };
-    return units.map((unit) => ({
-      ...unit,
-      humidityValue: number(unit.humidity_entity),
-      temperatureValue: number(unit.temperature_entity),
-      temperatureUnit: (unit.temperature_entity && states[unit.temperature_entity] && states[unit.temperature_entity].attributes.unit_of_measurement) || "°C",
-      slots: unit.slots.map((slot) => {
+    return units.map((unit) => {
+      const temperature = climate(unit.temperature_entity, unit.temperature_last);
+      const humidity = climate(unit.humidity_entity, unit.humidity_last);
+      const slots = unit.slots.map((slot) => {
         const state = states[slot.entity_id];
-        const attributes = (state && state.attributes) || {};
+        const live = !unavailable(state);
+        const source = live ? { ...state.attributes, name: state.attributes.name || state.state } : slot.last || null;
+        const attributes = source || {};
         const color = typeof attributes.color === "string" && /^#?[0-9a-f]{6}/i.test(attributes.color) ? `#${attributes.color.replace("#", "").slice(0, 6)}` : null;
         const remain = Number(attributes.remain);
+        const spool = spools.find((item) => item.ams_slot === slot.entity_id) || null;
         return {
           ...slot,
-          known: !!state,
-          empty: !state || attributes.empty === true || state.state === "Empty" || state.state === "unavailable",
-          name: attributes.name || (state ? state.state : ""),
+          // Nothing known (no state, no memory, no spool of ours): neither empty nor filled.
+          unknown: !source && !spool,
+          empty: live ? attributes.empty === true || state.state === "Empty" : source ? attributes.empty === true && !spool : false,
+          name: attributes.name || "",
           type: attributes.type || "",
           color,
-          remain: Number.isFinite(remain) && remain >= 0 ? remain : null,
-          active: attributes.active === true,
-          spool: spools.find((spool) => spool.ams_slot === slot.entity_id) || null,
+          remain: attributes.remain !== null && attributes.remain !== undefined && Number.isFinite(remain) && remain >= 0 ? remain : null,
+          active: live && attributes.active === true,
+          stale: !live,
+          spool,
         };
-      }),
-    }));
+      });
+      return {
+        ...unit,
+        humidityValue: humidity.value,
+        temperatureValue: temperature.value,
+        temperatureUnit: temperature.unit || "°C",
+        stale: temperature.stale || humidity.stale || slots.some((slot) => slot.stale && !slot.unknown),
+        slots,
+      };
+    });
   }
 
   /**
@@ -365,6 +385,45 @@ class FilamentManagerCard extends HTMLElement {
     return [spool.material, spool.variant].filter(Boolean).join(" ");
   }
 
+  /**
+   * The second line of a header: per material its name followed by a dot for
+   * each spool in the colour of that spool ("PETG ●●●  PLA ●"), so a box shows
+   * what is in it at a glance, also when it is collapsed. `items` are
+   * {material, swatch} (the swatch is ready-made HTML); materials are sorted.
+   */
+  _materialLine(items) {
+    const groups = new Map();
+    for (const item of items) {
+      const key = item.material || "–";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item.swatch);
+    }
+    if (!groups.size) return "";
+    const parts = [...groups]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([material, dots]) => `<span class="mat-group"><span class="mat-name">${esc(material)}</span><span class="mat-dots">${dots.join("")}</span></span>`);
+    return `<span class="box-sub">${parts.join("")}</span>`;
+  }
+
+  /** The two-line title of a header: the name (with the number of spools) and, below, the materials with their dots. */
+  _headerTitle(name, subHtml = "") {
+    return `<span class="box-title"><span class="box-name">${esc(name)}</span>${subHtml}</span>`;
+  }
+
+  /**
+   * The values for the small line below a name, without those the name already
+   * says ("Elegoo PETG Gelb" needs neither "PETG" nor "Gelb" again). Names are
+   * compared word by word, so "Lieblingsrot" does not count as "Rot".
+   */
+  _newInfo(name, ...values) {
+    const words = new Set(String(name || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+    return values.filter((value) => {
+      if (!value) return false;
+      const parts = String(value).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      return !parts.length || !parts.every((part) => words.has(part));
+    });
+  }
+
   _swatch(spool, size = "") {
     const color = swatchFor(spool.color);
     const transparent = color === "transparent";
@@ -395,7 +454,7 @@ class FilamentManagerCard extends HTMLElement {
     const printer = spool.in_printer
       ? `<ha-icon class="printer-badge" icon="mdi:printer-3d" title="Im Drucker${spool.ams_slot ? ` (${esc(spool.ams_slot)})` : ""}"></ha-icon>`
       : "";
-    const meta = [this._materialLabel(spool), spool.color, showBox ? spool.boxName : null].filter(Boolean).join(" · ") || "&nbsp;";
+    const meta = [...this._newInfo(spool.name, this._materialLabel(spool), spool.color), showBox ? spool.boxName : null].filter(Boolean).join(" · ");
     const edit = this._editMode && this._canManage();
 
     return `
@@ -403,7 +462,7 @@ class FilamentManagerCard extends HTMLElement {
         ${this._swatch(spool)}
         <div class="info">
           <div class="name">${esc(spool.name)}</div>
-          <div class="meta">${esc(meta)}</div>
+          ${meta ? `<div class="meta">${esc(meta)}</div>` : ""}
         </div>
         ${printer}
         <div class="progress-col">
@@ -439,7 +498,7 @@ class FilamentManagerCard extends HTMLElement {
     const edit = this._editMode && this._canManage();
     const first = spools[0];
     const last = spools[spools.length - 1];
-    const meta = [this._materialLabel(first), first.color, first.manufacturer, `${first.total_weight} g`].filter(Boolean).join(" · ");
+    const meta = [...this._newInfo(first.name, this._materialLabel(first), first.color, first.manufacturer), `${first.total_weight} g`].join(" · ");
     const actions =
       spools.length === 1
         ? this._actions(
@@ -485,10 +544,8 @@ class FilamentManagerCard extends HTMLElement {
              <span class="box-humidity-value">${group.temperatureValue !== null ? `${Math.round(group.temperatureValue)} ${esc(group.temperatureUnit)}` : "–"}</span>
            </span>`
         : "";
-    const dots = collapsed
-      ? `<div class="box-swatches">${group.spools.map((spool) => this._swatch(spool, "mini-")).join("")}</div>`
-      : "";
-    const limit = group.isBox && group.spool_limit ? ` (${group.spools.length}/${group.spool_limit})` : "";
+    const count = group.isBox && group.spool_limit ? ` (${group.spools.length}/${group.spool_limit})` : ` (${group.spools.length})`;
+    const line = this._materialLine(group.spools.map((spool) => ({ material: spool.material, swatch: this._swatch(spool, "mini-") })));
     const boxActions =
       edit && group.isBox
         ? this._actions(
@@ -501,8 +558,7 @@ class FilamentManagerCard extends HTMLElement {
       <div class="box-header ${edit ? "edit" : ""}" data-toggle-box="${esc(group.key)}" title="${collapsed ? "Spulen anzeigen" : "Spulen ausblenden"}">
         <ha-icon class="box-toggle" icon="${collapsed ? "mdi:chevron-right" : "mdi:chevron-down"}"></ha-icon>
         <ha-icon class="box-icon" icon="${group.icon}"></ha-icon>
-        <span class="box-name">${esc(group.name)}${esc(limit)}</span>
-        ${dots}
+        ${this._headerTitle(`${group.name}${count}`, line)}
         ${temperature}
         ${humidity}
         ${boxActions}
@@ -529,14 +585,21 @@ class FilamentManagerCard extends HTMLElement {
       unit.temperatureValue !== null ? `${Math.round(unit.temperatureValue)} ${esc(unit.temperatureUnit)}` : "–"
     );
     const humidity = climate("mdi:water-percent", unit.humidity_entity, unit.humidityValue !== null ? `${Math.round(unit.humidityValue)}%` : "–");
-    const dots = collapsed ? `<div class="box-swatches">${unit.slots.filter((slot) => !slot.empty).map((slot) => this._rawSwatch(slot.color, "mini-")).join("")}</div>` : "";
+    const line = this._materialLine(
+      unit.slots
+        .filter((slot) => !slot.empty && !slot.unknown)
+        .map((slot) => ({
+          material: slot.spool ? slot.spool.material : slot.type,
+          swatch: this._rawSwatch(slot.spool ? swatchFor(slot.spool.color) : slot.color, "mini-"),
+        }))
+    );
     const rows = unit.slots.map((slot) => this._renderAmsSlot(slot, edit)).join("");
     return `
       <div class="box-header" data-toggle-box="${esc(key)}" title="${collapsed ? "Slots anzeigen" : "Slots ausblenden"}">
         <ha-icon class="box-toggle" icon="${collapsed ? "mdi:chevron-right" : "mdi:chevron-down"}"></ha-icon>
         <ha-icon class="box-icon" icon="mdi:printer-3d-nozzle-outline"></ha-icon>
-        <span class="box-name">${esc(unit.name)}</span>
-        ${dots}${temperature}${humidity}
+        ${this._headerTitle(unit.name, line)}
+        ${unit.stale ? `<ha-icon class="stale-icon" icon="mdi:history" title="Der Drucker ist nicht erreichbar – zuletzt bekannter Stand"></ha-icon>` : ""}${temperature}${humidity}
       </div>
       ${collapsed ? "" : rows}
     `;
@@ -547,8 +610,10 @@ class FilamentManagerCard extends HTMLElement {
     const percent = spool ? spool.percent : slot.remain;
     const tone = percentTone(percent);
     const width = percent !== null && percent !== undefined ? Math.max(0, Math.min(100, percent)) : 0;
-    const name = slot.empty ? "Leer" : spool ? spool.name : slot.name || "Unbekannt";
-    const meta = [`Slot ${slot.number}`, !slot.empty && (spool ? this._materialLabel(spool) : slot.type)].filter(Boolean).join(" · ");
+    const name = slot.unknown ? "Unbekannt" : slot.empty ? "Leer" : spool ? spool.name : slot.name || "Unbekannt";
+    const meta = [`Slot ${slot.number}`, !slot.empty && !slot.unknown && (spool ? this._materialLabel(spool) : slot.type), slot.stale && !slot.unknown && "zuletzt bekannt"]
+      .filter(Boolean)
+      .join(" · ");
     const actions = edit
       ? this._actions(
           ["assign-slot", "mdi:link-variant", "Spule aus dem Bestand zuordnen", slot.entity_id],
@@ -556,13 +621,13 @@ class FilamentManagerCard extends HTMLElement {
         )
       : "";
     const progress =
-      !slot.empty && percent !== null && percent !== undefined
+      !slot.empty && !slot.unknown && percent !== null && percent !== undefined
         ? `<div class="progress-col"><div class="track"><div class="fill" style="width:${width}%;background:${tone}"></div></div>
              <span class="progress-sub" style="color:${tone}">${percent}%${spool ? ` · ${spool.remaining_weight} g` : ""}</span></div>`
         : "";
     return `
-      <div class="row boxed ${edit ? "edit" : ""} ${slot.empty ? "empty-slot" : ""}" data-entity="${esc(slot.entity_id)}">
-        ${slot.empty ? `<span class="swatch transparent"></span>` : this._rawSwatch(spool ? swatchFor(spool.color) : slot.color)}
+      <div class="row boxed ${edit ? "edit" : ""} ${slot.empty || slot.unknown ? "empty-slot" : ""} ${slot.stale ? "stale" : ""}" data-entity="${esc(slot.entity_id)}">
+        ${slot.empty || slot.unknown ? `<span class="swatch transparent"></span>` : this._rawSwatch(spool ? swatchFor(spool.color) : slot.color)}
         <div class="info"><div class="name">${esc(name)}</div><div class="meta">${esc(meta)}</div></div>
         ${slot.active ? `<ha-icon class="printer-badge" icon="mdi:printer-3d-nozzle" title="Wird gerade gedruckt"></ha-icon>` : ""}
         ${progress}
@@ -572,15 +637,14 @@ class FilamentManagerCard extends HTMLElement {
 
   _renderStock(stock) {
     const collapsed = this._isCollapsed("stock");
-    // One dot per colour, however many spools there are of it.
-    const colours = [...new Map(stock.map((spool) => [(spool.color || "").toLowerCase(), spool])).values()];
-    const dots = collapsed ? `<div class="box-swatches">${colours.map((spool) => this._swatch(spool, "mini-")).join("")}</div>` : "";
+    // One dot per material and colour, however many spools there are of it.
+    const kinds = [...new Map(stock.map((spool) => [`${spool.material}|${(spool.color || "").toLowerCase()}`, spool])).values()];
+    const line = this._materialLine(kinds.map((spool) => ({ material: spool.material, swatch: this._swatch(spool, "mini-") })));
     return `
       <div class="box-header" data-toggle-box="stock" title="${collapsed ? "Vorrat anzeigen" : "Vorrat ausblenden"}">
         <ha-icon class="box-toggle" icon="${collapsed ? "mdi:chevron-right" : "mdi:chevron-down"}"></ha-icon>
         <ha-icon class="box-icon" icon="mdi:package-variant-closed"></ha-icon>
-        <span class="box-name">Vorrat (${stock.length})</span>
-        ${dots}
+        ${this._headerTitle(`Vorrat (${stock.length})`, line)}
       </div>
       ${collapsed ? "" : this._stockGroups(stock).map((spools) => this._renderStockRow(spools)).join("")}
     `;
@@ -625,6 +689,7 @@ class FilamentManagerCard extends HTMLElement {
         ? `<div class="add-row"><button class="add-btn" data-action="add-spool">Spule anlegen</button><button class="add-btn" data-action="add-box">Box anlegen</button></div>
            <div class="add-row">
              ${data.alerts ? `<button class="add-btn" data-action="alerts">Warnungen</button>` : ""}
+             ${data.ams.length && data.amsSync ? `<button class="add-btn" data-action="ams-sync">AMS-Abgleich${data.amsSync.enabled ? " (aktiv)" : ""}</button>` : ""}
              ${data.print ? `<button class="add-btn" data-action="print-notification">Druck-Benachrichtigung${data.print.enabled ? " (aktiv)" : ""}</button>` : ""}
            </div>`
         : "";
@@ -721,7 +786,12 @@ class FilamentManagerCard extends HTMLElement {
         }
         .box-toggle { --mdc-icon-size: 20px; flex: none; }
         .box-icon { --mdc-icon-size: 18px; }
-        .box-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .box-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+        .box-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        /* Second line of a header: each material with a dot per spool, wrapping when there are many. */
+        .box-sub { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 3px; font-size: 0.8em; font-weight: 400; line-height: 1.2; }
+        .mat-group { display: inline-flex; align-items: center; gap: 6px; }
+        .mat-dots { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; }
         .box-swatches { display: flex; align-items: center; gap: 3px; margin-right: 6px; flex: none; }
         .mini-swatch {
           width: 10px;
@@ -764,11 +834,14 @@ class FilamentManagerCard extends HTMLElement {
           background-position: 0 0, 0 3px, 3px -3px, -3px 0;
         }
         .info { flex: 1 1 auto; min-width: 0; }
+        /* A long name wraps to a second line before it is cut off. */
         .name {
           color: var(--primary-text-color);
           overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
+          display: -webkit-box;
+          -webkit-box-orient: vertical;
+          -webkit-line-clamp: 2;
+          overflow-wrap: anywhere;
         }
         .meta { color: var(--secondary-text-color); font-size: 0.85em; }
         .progress-col {
@@ -776,7 +849,7 @@ class FilamentManagerCard extends HTMLElement {
           flex-direction: column;
           align-items: stretch;
           gap: 4px;
-          width: 40%;
+          width: 104px; /* about as wide as the two numbers below the bar, so the name gets the rest */
           flex: none;
         }
         .track {
@@ -802,6 +875,8 @@ class FilamentManagerCard extends HTMLElement {
         .humidity-value.alert { color: var(--error-color, #db4437); }
         .empty { color: var(--secondary-text-color); padding: 8px 0; }
       
+        .stale-icon { --mdc-icon-size: 16px; flex: none; }
+        .row.stale .swatch, .row.stale .progress-col { opacity: 0.6; }
         .row.empty-slot .name { color: var(--secondary-text-color); }
         .empty-group { color: var(--secondary-text-color); padding: 4px 0 8px 24px; font-size: 0.9em; }
         .sealed-badge { color: var(--secondary-text-color); font-size: 0.8em; border: 1px solid var(--divider-color); border-radius: 10px; padding: 1px 8px; flex: none; }
@@ -815,7 +890,6 @@ class FilamentManagerCard extends HTMLElement {
           .row.edit .actions { order: 6; flex: none; margin-left: auto; gap: 10px; }
           .row.edit .actions ha-icon, .box-header.edit .actions ha-icon { --mdc-icon-size: 24px; }
           .box-header.edit { flex-wrap: wrap; row-gap: 4px; }
-          .box-header.edit .box-swatches { display: none; }
           .box-header.edit .actions { gap: 10px; margin-left: auto; }
         }
         /* Black and dark spools must stay visible on a dark card. */
@@ -1095,6 +1169,8 @@ class FilamentManagerCard extends HTMLElement {
       this._dialogBox(null, data);
     } else if (kind === "edit-box" && box) {
       this._dialogBox(box, data);
+    } else if (kind === "ams-sync" && data.amsSync) {
+      this._dialogAmsSync(data.amsSync, data);
     } else if (kind === "print-notification" && data.print) {
       this._dialogPrintNotification(data.print);
     }
@@ -1121,6 +1197,29 @@ class FilamentManagerCard extends HTMLElement {
               notify_targets: this._checked(m, "targets"),
               persistent_notification: m.querySelector("#persistent").checked,
             }),
+        },
+      ]
+    );
+  }
+
+  /** The AMS comparison: spools follow the AMS (by RFID) and spools found there are taken over. */
+  _dialogAmsSync(settings, data) {
+    const boxes = Object.values(data.boxes)
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((box) => `<option value="${esc(box.id)}" ${box.id === settings.box ? "selected" : ""}>${esc(box.name)}</option>`)
+      .join("");
+    this._showModal(
+      "AMS-Abgleich",
+      "Gleicht den Bestand mit dem AMS ab: Spulen mit RFID (original Bambu-Spulen) folgen ihrem Slot, auch wenn du sie in einen anderen Slot steckst; eine neue Spule im AMS wird übernommen – eine passende freie Bambu-Spule aus deinen Boxen, sonst wird sie neu angelegt. Ein Slot, der länger leer bleibt, gibt seine Spule frei. Spulen ohne RFID werden nicht verändert.",
+      `<label class="check"><input type="checkbox" id="enabled" ${settings.enabled ? "checked" : ""} /> AMS automatisch abgleichen</label>
+       <label for="box">Box für neue Spulen</label>
+       <select id="box"><option value="" ${settings.box ? "" : "selected"}>Box „AMS“ (wird bei Bedarf angelegt)</option>${boxes}</select>`,
+      [
+        {
+          label: "Speichern",
+          busy: "Wird gespeichert",
+          kind: "primary",
+          run: (m) => this._call("set_ams_sync", { enabled: m.querySelector("#enabled").checked, box: m.querySelector("#box").value }),
         },
       ]
     );

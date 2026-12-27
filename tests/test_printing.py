@@ -191,14 +191,77 @@ async def test_a_failed_print_is_announced(hass: HomeAssistant, sent) -> None:
     assert sent[2][1]["title"] == "❌ Bambu P1S – Druck fehlgeschlagen"
 
 
-async def test_going_idle_or_offline_clears_a_showing_live_activity(hass: HomeAssistant, sent) -> None:
+async def test_going_idle_clears_a_showing_live_activity(hass: HomeAssistant, sent) -> None:
     await configured(hass)
     set_print(hass, "running", 50, minutes=30)
     await settle(hass)
     sent.clear()
-    set_print(hass, "offline")
+    set_print(hass, "idle")
     await settle(hass)
     assert [payload["message"] for _, payload in sent] == ["clear_notification"] * 2
+
+
+async def test_a_printer_that_flickers_keeps_its_live_activity(hass: HomeAssistant, sent, freezer) -> None:
+    await configured(hass)
+    set_print(hass, "running", 50, minutes=30)
+    await settle(hass)
+    sent.clear()
+
+    for gap in ("unavailable", "offline", "unknown"):  # the connection drops for a moment, several times
+        hass.states.async_set(STATUS, gap)
+        await settle(hass)
+        freezer.tick(timedelta(seconds=20))
+        set_print(hass, "running", 50, minutes=30)
+        await settle(hass)
+    assert not sent  # nothing was cleared and nothing popped up again
+
+
+async def test_a_printer_that_stays_away_loses_its_live_activity_after_a_while(hass: HomeAssistant, sent, freezer) -> None:
+    await configured(hass)
+    set_print(hass, "running", 50, minutes=30)
+    await settle(hass)
+    sent.clear()
+
+    hass.states.async_set(STATUS, "unavailable")
+    await settle(hass)
+    assert not sent
+    freezer.tick(timedelta(seconds=181))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert [payload["message"] for _, payload in sent] == ["clear_notification"] * 2
+
+    sent.clear()
+    set_print(hass, "running", 51, minutes=29)  # back later: a new Live Activity
+    await settle(hass)
+    assert sent and sent[0][1]["data"]["progress"] == 51
+
+
+async def test_the_end_is_not_announced_again_when_the_printer_reconnects(hass: HomeAssistant, sent) -> None:
+    await configured(hass)
+    set_print(hass, "running", 99, minutes=1)
+    await settle(hass)
+    set_print(hass, "finish", 100)
+    await settle(hass)
+    assert len(sent) == 6  # the Live Activity, its removal and the end, on two devices
+    sent.clear()
+
+    for _ in range(2):  # switched off and on again, the printer still reports the finished print
+        hass.states.async_set(STATUS, "unavailable")
+        await settle(hass)
+        set_print(hass, "finish", 100)
+        await settle(hass)
+    assert not sent
+
+
+async def test_the_last_end_is_not_announced_after_a_restart(hass: HomeAssistant, sent) -> None:
+    register_printer(hass)
+    hass.states.async_set(STATUS, "unavailable")  # Home Assistant has just started, the printer is not there yet
+    entry, runtime = await setup_inventory(hass)
+    runtime.manager.set_print_settings(enabled=True, targets=["mobile_app_iphone"])
+    await settle(hass)
+    set_print(hass, "finish", 100)  # then it reports the print it finished last week
+    await settle(hass)
+    assert not sent
 
 
 async def test_a_print_that_already_ended_is_not_announced_when_switching_on(hass: HomeAssistant, sent) -> None:

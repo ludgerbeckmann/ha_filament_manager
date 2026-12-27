@@ -376,6 +376,20 @@
       "description": "Shows a sample Live Activity on the selected targets and removes it again after 30 seconds.",
       "fields": {}
     },
+    "set_ams_sync": {
+      "name": "Compare the AMS",
+      "description": "Switch the AMS comparison on or off: spools follow the AMS slots by their RFID and spools found there are taken over.",
+      "fields": {
+        "enabled": {
+          "name": "Enabled",
+          "description": "Compare the AMS with the inventory."
+        },
+        "box": {
+          "name": "Box",
+          "description": "The box for spools taken over from the AMS (ID); empty = the box \"AMS\"."
+        }
+      }
+    },
     "set_alert_notifications": {
       "name": "Set up warning notifications",
       "description": "Where humidity warnings (boxes) and low-stock warnings (spools) are sent - one setting for all.",

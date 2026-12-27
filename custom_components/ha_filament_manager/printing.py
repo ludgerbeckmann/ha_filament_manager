@@ -14,7 +14,7 @@ Nothing is sent unless it is switched on and has targets.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 import re
 from typing import Any
@@ -38,6 +38,8 @@ ACTIVE = ("prepare", "running", "pause")
 ENDED = ("finish", "failed")
 # Debounce: status and progress usually change together.
 SETTLE_SECONDS = 0.5
+# A printer that drops out for a moment (Wi-Fi, cloud connection) keeps its Live Activity this long.
+OFFLINE_GRACE_SECONDS = 180
 TEST_CLEAR_SECONDS = 30
 GREEN = "#00AE42"
 ORANGE = "#FF9800"
@@ -151,6 +153,8 @@ class PrintNotifier:
         self._live = False
         # A new print starts while the printer still reports the 100 % of the last one.
         self._stale_progress = False
+        self._gap_since: datetime | None = None  # since when the printer says nothing usable
+        self._grace_timer: CALLBACK_TYPE | None = None  # looks again when the grace period is over
 
     # -------------------------------------------------------------- lifecycle
 
@@ -185,7 +189,14 @@ class PrintNotifier:
             self._test_timer()
             self._test_timer = None
 
+    def _cancel_grace(self) -> None:
+        if self._grace_timer is not None:
+            self._grace_timer()
+            self._grace_timer = None
+
     def _stop_tracking(self) -> None:
+        self._cancel_grace()
+        self._gap_since = None
         if self._unsubscribe is not None:
             self._unsubscribe()
             self._unsubscribe = None
@@ -271,10 +282,28 @@ class PrintNotifier:
 
     async def _settled(self, _now: Any) -> None:
         self._timer = None
+        self._cancel_grace()
         if (printer := self._printer()) is None:
             return
         settings = self._manager.print_settings
         status = self._status(printer)
+        if status is None or status == "offline":
+            # No usable status ("unavailable", "offline"): printers flicker. Neither clear the Live
+            # Activity nor announce anything for a short gap - and do not forget what was last seen,
+            # or the same end would be announced again when the printer comes back.
+            if self._live:
+                now = dt_util.utcnow()
+                self._gap_since = self._gap_since or now
+                waited = (now - self._gap_since).total_seconds()
+                if waited >= OFFLINE_GRACE_SECONDS:
+                    await self._send(settings.targets, self._clear_payload(printer))
+                    self._live = False
+                    self._last_sent = None
+                    self._gap_since = None
+                else:
+                    self._grace_timer = async_call_later(self._hass, OFFLINE_GRACE_SECONDS - waited + 1, self._settled)
+            return
+        self._gap_since = None
         previous, self._previous_status = self._previous_status, status
 
         if status in ACTIVE:
@@ -287,7 +316,7 @@ class PrintNotifier:
                 self._live = True
                 await self._send(settings.targets, payload)
         elif status in ENDED:
-            if previous != status:  # the print has just ended
+            if previous in ACTIVE:  # a print has just ended (not: the last end, seen again after a restart)
                 await self._send(settings.targets, self._clear_payload(printer))
                 ok = status == "finish"
                 final: dict[str, Any] = {

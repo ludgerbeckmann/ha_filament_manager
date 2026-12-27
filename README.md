@@ -155,6 +155,37 @@ Drucker-Symbol der Spule. Ohne ha-bambulab ändert sich nichts.
 - Beim Auffüllen (`refill_spool`) wird die gemerkte RFID
   vergessen, sodass eine neue Spule im selben Slot sauber erkannt wird.
 
+### AMS-Abgleich (optional)
+
+Statt jede Spule von Hand einem Slot zuzuordnen, kann der Filament Manager den
+Bestand mit dem AMS abgleichen (Karte → Stift-Symbol → **AMS-Abgleich**, oder
+der Dienst `set_ams_sync`). Der Abgleich ist standardmäßig aus. Eingeschaltet
+gilt, was das AMS meldet:
+
+- **Spulen mit RFID** (original Bambu-Spulen) folgen ihrem Slot: Steckst du eine
+  bekannte Spule in einen anderen Slot, auch in ein anderes AMS, wandert sie in
+  der Karte mit.
+- **Neue Spule im AMS:** Passt eine freie Spule aus deinen Boxen (Hersteller
+  Bambu Lab, gleiches Material und gleiche Farbe), wird diese mit der RFID
+  verbunden. Sonst legt der Filament Manager die Spule aus den AMS-Daten (Material,
+  Variante, Farbe, Restmenge) neu an, in der Box, die du im Dialog wählst
+  (Standard: eine Box „AMS“, die bei Bedarf angelegt wird).
+- **Ein Slot, der länger als eine Minute leer bleibt**, gibt seine Spule frei.
+  Ein kurzes Leersein beim Filamentwechsel ändert nichts.
+- **Spulen ohne RFID** lassen sich nicht erkennen und werden nie automatisch
+  verändert. Ist der Drucker nicht erreichbar, ändert sich ebenfalls nichts.
+
+Die Restmenge von Spulen mit RFID folgt dem AMS-Wert wie oben beschrieben.
+
+### Letzter Stand bei ausgeschaltetem Drucker
+
+Ist der Drucker aus oder gerade Home Assistant neu gestartet, melden die Sensoren
+von ha-bambulab „nicht verfügbar“. Der AMS-Abschnitt der Karte zeigt dann den
+**zuletzt bekannten Stand** der Slots (Farbe, Name, Füllstand) sowie die letzten
+Werte für Temperatur und Luftfeuchtigkeit des AMS, abgeblendet und mit dem Zusatz
+„zuletzt bekannt“. Der Stand bleibt auch über Neustarts erhalten. Slots, die
+noch nie Daten hatten und keine zugeordnete Spule haben, heißen „Unbekannt“.
+
 Die Idee, AMS-Slots auszulesen, stammt aus
 [Bambu Filaments](https://github.com/Timmes123/ha-bambu-filaments) (MIT,
 © 2026 Timmes123). Es werden keine Cloud-Zugangsdaten benötigt – alle Daten
@@ -286,6 +317,11 @@ Manager den Fortschritt eines Drucks als **Live Activity auf iPhone und iPad**
 - Der Fortschritt beginnt bei **0 %**: Behält der Drucker nach dem letzten
   Druck noch die „100 %“ im Sensor, werden sie nicht in die erste
   Benachrichtigung übernommen.
+- Ein Drucker, der kurz „nicht verfügbar“ oder „offline“ meldet (WLAN, Cloud-Verbindung),
+  behält seine Live Activity: sie wird erst nach drei Minuten ohne Status entfernt.
+  Das Ende eines Drucks wird nur einmal gemeldet – nicht erneut, wenn der Drucker
+  nach dem Einschalten oder nach einem Neustart von Home Assistant noch den letzten
+  fertigen Druck meldet.
 - Am Ende wird die Live Activity entfernt und durch `✅ … Druck fertig` bzw.
   `❌ … Druck fehlgeschlagen` ersetzt. Geht der Drucker auf Leerlauf oder
   offline, verschwindet sie ebenfalls.
@@ -330,6 +366,17 @@ zeigt ein Farbpunkt je Spule den Inhalt). Pro Spule siehst du Name,
 Material/Farbe, Füllstandsbalken mit Prozent und Gramm und – wenn sie laut
 Kopplung mit Bambu Lab im Drucker steckt – ein Drucker-Symbol. Verschlossene
 Spulen stehen im Bereich **Vorrat**.
+
+Hinter dem Boxnamen steht die Zahl der Spulen (`(3)`, bei gesetztem Limit `(3/4)`).
+In einer kleinen zweiten Zeile folgt je **Material** sein Name mit einem farbigen
+Punkt pro Spule, z. B. `PETG ●●●  PLA ●` – so siehst du auf einen Blick, was in der
+Box liegt, auch wenn sie eingeklappt ist. Bei mehreren Materialien stehen mehrere
+Gruppen nebeneinander (und brechen bei Platzmangel um). Das gilt ebenso für eine
+AMS-Einheit und für den Vorrat (dort ein Punkt je Material und Farbe).
+Lange Spulennamen laufen über zwei Zeilen, bevor sie abgeschnitten werden.
+Die kleine Zeile unter einem Spulennamen nennt nur, was der Name nicht schon sagt:
+Bei „Elegoo PETG Gelb“ entfallen Material und Farbe (der Farbpunkt zeigt sie ohnehin),
+bei „Mein Lieblingsrot“ stehen `PETG · Rot` darunter.
 
 - `group_by: box` gruppiert nach Box, `material` nach Materialtyp (die Zeile
   zeigt dann zusätzlich Box und Luftfeuchtigkeit), `none` zeigt eine flache
