@@ -436,7 +436,7 @@ zeigen. Alle Schalter gibt es auch im visuellen Editor.
 
 Der Abschnitt **Allgemein** zeigt, was nicht vom aktuellen Auftrag abhängt, als
 Kacheln. Standardmäßig sind das Gesamtnutzung, Zeitraffer, Düsentyp,
-Düsengröße, Drucktyp und das Gewicht des Drucks. Mit `general:` (oder den
+Düsengröße, Drucktyp und das Gewicht des Drucks. Die Kacheln sind kompakt und stehen auch in schmalen Karten zu zweit nebeneinander. Mit `general:` (oder den
 Häkchen im Editor) wählst du die Kacheln aus; zusätzlich gibt es
 `print_status`, `speed_profile`, `wifi_signal`, `door_open` (Tür) und
 `firmware_update`. Es erscheinen nur Werte, die die
