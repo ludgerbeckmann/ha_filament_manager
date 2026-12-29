@@ -1880,6 +1880,8 @@ class FilamentManagerPrintCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._stopCamera();
+    this._lastSignature = undefined;
     if (this._schemeQuery) {
       this._schemeQuery.removeEventListener("change", this._onSchemeChange);
       this._schemeQuery = null;
@@ -2013,6 +2015,20 @@ class FilamentManagerPrintCard extends HTMLElement {
       })
       .filter(Boolean);
 
+    const cameraState = entities.camera ? states[entities.camera] : undefined;
+    let camera = null;
+    if (cameraState && cameraState.state !== "unavailable" && cameraState.attributes.access_token) {
+      const path = `/api/camera_proxy_stream/${entities.camera}?token=${cameraState.attributes.access_token}`;
+      camera = { entity: entities.camera, url: this._hass.hassUrl ? this._hass.hassUrl(path) : path };
+    }
+    const fans = [
+      ["Bauteillüfter", "cooling_fan_speed"],
+      ["Zusatzlüfter", "aux_fan_speed"],
+      ["Kammerlüfter", "chamber_fan_speed"],
+    ]
+      .map(([label, key]) => ["mdi:fan", label, number(key) === null ? null : `${Math.round(number(key))} %`])
+      .filter((item) => item[2]);
+
     const cover = entities.cover_image && states[entities.cover_image];
     const layer = number("current_layer");
     const layers = number("total_layers");
@@ -2039,7 +2055,58 @@ class FilamentManagerPrintCard extends HTMLElement {
       ].filter((item) => item[2]),
       filament,
       general,
+      camera,
+      fans,
     };
+  }
+
+  /** "cover" or "camera": what the large picture shows, remembered in this browser. */
+  _mediaView() {
+    if (!this._media) {
+      try {
+        this._media = window.localStorage.getItem(this._mediaKey());
+      } catch (err) {
+        /* storage not available */
+      }
+    }
+    return this._media === "camera" ? "camera" : "cover";
+  }
+
+  _mediaKey() {
+    return `${PLATFORM}.print-card.media.${(this._config && this._config.printer) || ""}`;
+  }
+
+  _setMediaView(value) {
+    this._media = value;
+    try {
+      window.localStorage.setItem(this._mediaKey(), value);
+    } catch (err) {
+      /* storage not available */
+    }
+    this._lastSignature = undefined;
+    this._renderIfReady();
+  }
+
+  /** Keep one camera <img> across re-renders, so the live stream does not restart on every update. */
+  _placeCamera() {
+    const slot = this.shadowRoot.querySelector(".camera-slot");
+    if (!slot) {
+      this._stopCamera();
+      return;
+    }
+    const src = slot.getAttribute("data-src");
+    if (!this._cameraImage || this._cameraImage.getAttribute("src") !== src) {
+      this._stopCamera();
+      this._cameraImage = document.createElement("img");
+      this._cameraImage.alt = "Kamera";
+      this._cameraImage.setAttribute("src", src);
+    }
+    slot.appendChild(this._cameraImage);
+  }
+
+  _stopCamera() {
+    if (this._cameraImage) this._cameraImage.removeAttribute("src"); // closes the stream
+    this._cameraImage = null;
   }
 
   /** "17:42", or "8.11. 17:42" for another day. */
@@ -2067,6 +2134,8 @@ class FilamentManagerPrintCard extends HTMLElement {
     const showTimes = config.show_times !== false;
     const showLayers = config.show_layers !== false;
     const showStatus = config.show_status !== false;
+    const showFans = config.show_fans !== false;
+    const largeCover = config.large_cover === true;
 
     let body;
     if (this._error) {
@@ -2082,29 +2151,62 @@ class FilamentManagerPrintCard extends HTMLElement {
           ? `<div class="progress"><div class="track"><div class="fill" style="width:${progress}%;background:${view.statusColor}"></div></div>
                <span class="percent">${Math.round(progress)}%</span></div>`
           : "";
+      const details = [
+        showLayers && view.layers ? `Schicht ${view.layers}` : "",
+        showTimes && view.remaining ? `noch ${view.remaining}` : "",
+      ].filter(Boolean);
+      const below = details.length ? `<div class="details">${details.map((text) => `<span>${esc(text)}</span>`).join("")}</div>` : "";
+      // Large layout: the preview (or the camera) over the whole width, the progress below it.
+      const camera = largeCover ? view.camera : null;
+      const showingCamera = camera && this._mediaView() === "camera";
+      const coverUrl = showCover ? view.cover : null;
+      let media = "";
+      if (largeCover && showingCamera) {
+        media = `<div class="media" data-entity="${esc(camera.entity)}"><div class="camera-slot" data-src="${esc(camera.url)}"></div></div>`;
+      } else if (largeCover && coverUrl) {
+        media = `<div class="media"><img class="media-image" src="${esc(coverUrl)}" alt="" /></div>`;
+      }
+      const toggle = camera
+        ? `<div class="media-toggle">${[
+            ["cover", "mdi:image-outline", "Vorschau"],
+            ["camera", "mdi:video-outline", "Kamera"],
+          ]
+            .map(
+              ([key, icon, text]) =>
+                `<button data-view="${key}" class="${(key === "camera") === showingCamera ? "active" : ""}"><ha-icon icon="${icon}"></ha-icon>${text}</button>`
+            )
+            .join("")}</div>`
+        : "";
+      const idle = `<div class="idle">${view.status === "offline" ? "Der Drucker ist nicht erreichbar." : "Kein Druck aktiv."}</div>`;
+      const large = `${media}${toggle}${
+        view.job ? `<div class="job-name" title="${esc(view.job)}">${esc(view.job)}</div>${bar}${below}` : idle
+      }`;
       const job = view.job
         ? `<div class="job">
              ${showCover && view.cover ? `<img class="cover" src="${esc(view.cover)}" alt="" />` : ""}
              <div class="job-text">
                <div class="job-name" title="${esc(view.job)}">${esc(view.job)}</div>
                ${bar}
+               ${below}
              </div>
            </div>`
         : `<div class="idle">${view.status === "offline" ? "Der Drucker ist nicht erreichbar." : "Kein Druck aktiv."}</div>`;
+      // Time left and layer are under the progress bar; as tiles only when the job is hidden.
       const tiles = [
         ...(showTimes
           ? [
-              this._tile("Verbleibend", view.remaining),
+              showJob && view.job ? "" : this._tile("Verbleibend", view.remaining),
               this._tile("Fertig um", view.end),
               this._tile("Fertig seit", view.finishedAt),
               this._tile("Gestartet", view.start),
             ]
           : []),
-        ...(showLayers ? [this._tile("Schicht", view.layers)] : []),
+        ...(showLayers && !(showJob && view.job) ? [this._tile("Schicht", view.layers)] : []),
       ].join("");
+      const readings = [...(showTemperatures ? view.temperatures : []), ...(showFans ? view.fans : [])];
       const temperatures =
-        showTemperatures && view.temperatures.length
-          ? `<div class="temps">${view.temperatures
+        readings.length
+          ? `<div class="temps">${readings
               .map(([icon, label, value]) => `<span class="temp"><ha-icon icon="${icon}" title="${esc(label)}"></ha-icon>${esc(label)} <b>${esc(value)}</b></span>`)
               .join("")}</div>`
           : "";
@@ -2128,7 +2230,7 @@ class FilamentManagerPrintCard extends HTMLElement {
                )
                .join("")}</div>`
           : "";
-      body = `${showJob ? job : ""}${tiles ? `<div class="tiles">${tiles}</div>` : ""}${filament}${temperatures}${general}`;
+      body = `${showJob ? (largeCover ? large : job) : ""}${tiles ? `<div class="tiles">${tiles}</div>` : ""}${filament}${temperatures}${general}`;
     }
 
     const title = config.title !== undefined && config.title !== "" ? config.title : view && !view.none ? view.name : "Drucker";
@@ -2152,6 +2254,17 @@ class FilamentManagerPrintCard extends HTMLElement {
         .job { display: flex; align-items: center; gap: 14px; }
         .cover { width: 88px; height: 88px; flex: none; border-radius: 8px; object-fit: cover; background: var(--secondary-background-color); }
         .job-text { flex: 1 1 auto; min-width: 0; }
+        .details { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-size: 0.9em; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+        .media { margin-bottom: 8px; border-radius: 10px; overflow: hidden; background: var(--secondary-background-color); }
+        .media[data-entity] { cursor: pointer; }
+        .media-image, .camera-slot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
+        .media-toggle { display: flex; gap: 6px; margin-bottom: 10px; }
+        .media-toggle button {
+          flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 5px; cursor: pointer; font: inherit; font-size: 0.85em;
+          color: var(--secondary-text-color); background: transparent; border: 1px solid var(--divider-color); border-radius: 8px;
+        }
+        .media-toggle button.active { color: var(--primary-text-color); background: var(--secondary-background-color); }
+        .media-toggle ha-icon { --mdc-icon-size: 16px; }
         .job-name { font-size: 1.05em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--primary-text-color); }
         .progress { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
         .track { flex: 1 1 auto; height: 8px; border-radius: 4px; background: var(--divider-color); overflow: hidden; }
@@ -2193,6 +2306,10 @@ class FilamentManagerPrintCard extends HTMLElement {
         ${body}
       </ha-card>
     `;
+    this._placeCamera();
+    this.shadowRoot.querySelectorAll("button[data-view]").forEach((button) => {
+      button.addEventListener("click", () => this._setMediaView(button.getAttribute("data-view")));
+    });
     this.shadowRoot.querySelectorAll("[data-entity]").forEach((element) => {
       element.addEventListener("click", () => {
         this.dispatchEvent(
@@ -2266,10 +2383,12 @@ class FilamentManagerPrintCardEditor extends HTMLElement {
           ["show_layers", "Schicht"],
           ["show_filament", "Verwendetes Filament"],
           ["show_temperatures", "Temperaturen"],
+          ["show_fans", "Lüfterdrehzahlen"],
           ["show_general", "Abschnitt „Allgemein“"],
         ]
           .map(([id, text]) => `<label class="option"><input id="${id}" data-flag type="checkbox" /> ${text}</label>`)
           .join("")}
+        <label class="option"><input id="large_cover" type="checkbox" /> Großes Vorschaubild in voller Breite, mit Umschalter zur Kamera</label>
         <label class="spaced">Werte im Abschnitt „Allgemein“</label>
         ${GENERAL_ITEMS.map(([key, text]) => `<label class="option"><input data-general="${key}" type="checkbox" /> ${text}</label>`).join("")}
         <label for="appearance" class="spaced">Darstellung</label>
@@ -2298,6 +2417,7 @@ class FilamentManagerPrintCardEditor extends HTMLElement {
     root.querySelector("#appearance").addEventListener("change", (event) =>
       this._updateConfig("appearance", event.target.value === "theme" ? undefined : event.target.value)
     );
+    root.querySelector("#large_cover").addEventListener("change", (event) => this._updateConfig("large_cover", event.target.checked || undefined));
     this._fillPrinters();
   }
 
@@ -2323,6 +2443,7 @@ class FilamentManagerPrintCardEditor extends HTMLElement {
     const wanted = generalKeys(this._config);
     root.querySelectorAll("input[data-general]").forEach((input) => (input.checked = wanted.includes(input.dataset.general)));
     root.querySelector("#appearance").value = this._config.appearance || "theme";
+    root.querySelector("#large_cover").checked = this._config.large_cover === true;
   }
 
   _updateConfig(key, value) {
