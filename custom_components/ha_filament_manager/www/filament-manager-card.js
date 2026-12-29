@@ -1806,7 +1806,7 @@ const GENERAL_ITEMS = [
   ["nozzle_type", "Düsentyp", "mdi:printer-3d-nozzle", true],
   ["nozzle_diameter", "Düsengröße", "mdi:arrow-left-right", true],
   ["print_type", "Drucktyp", "mdi:file", true],
-  ["print_weight", "Gewicht des Drucks", "mdi:weight-gram", true],
+  ["print_weight", "Gewicht", "mdi:weight-gram", true],
   ["print_status", "Druckstatus", "mdi:printer-3d", false],
   ["speed_profile", "Geschwindigkeit", "mdi:speedometer", false],
   ["wifi_signal", "WLAN-Signal", "mdi:wifi", false],
@@ -2177,15 +2177,15 @@ class FilamentManagerPrintCard extends HTMLElement {
         .temp ha-icon { --mdc-icon-size: 18px; }
         .temp b { color: var(--primary-text-color); font-weight: 500; font-variant-numeric: tabular-nums; }
         .section { margin: 16px 0 8px; font-weight: 500; color: var(--secondary-text-color); }
-        .general { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+        .general { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 6px; }
         .info-tile {
-          display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 12px; cursor: pointer;
-          border: 1px solid var(--divider-color); border-radius: 12px;
+          display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 8px; cursor: pointer;
+          border: 1px solid var(--divider-color); border-radius: 8px;
         }
-        .info-tile ha-icon { --mdc-icon-size: 24px; flex: none; color: var(--primary-color); }
-        .info-text { min-width: 0; }
-        .info-label { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .info-value { color: var(--secondary-text-color); font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .info-tile ha-icon { --mdc-icon-size: 18px; flex: none; color: var(--primary-color); }
+        .info-text { min-width: 0; line-height: 1.25; }
+        .info-label { font-size: 0.75em; color: var(--secondary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .info-value { font-size: 0.95em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .idle, .empty { color: var(--secondary-text-color); padding: 4px 0; }
       </style>
       <ha-card class="${scheme ? `scheme-${scheme}` : ""}">
