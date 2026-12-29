@@ -411,7 +411,7 @@ title: Mein P1S            # optional, sonst der Name des Druckers
 show_status: true          # optional: Status oben rechts (Standard: an)
 show_job: true             # optional: Auftrag mit Fortschrittsbalken (Standard: an)
 show_cover: true           # optional: Vorschaubild des Auftrags (Standard: an)
-show_times: true           # optional: verbleibend, fertig um, gestartet (Standard: an)
+show_times: true           # optional: Start, Ende, verbleibend (Standard: an)
 show_layers: true          # optional: Schicht (Standard: an)
 show_filament: true        # optional: verwendetes Filament (Standard: an)
 show_temperatures: true    # optional: Düse, Bett, Kammer (Standard: an)
@@ -427,7 +427,7 @@ appearance: dark           # optional: theme | light | dark | system
 Oben stehen der Druckername und ein **Status** (Druckt, Pausiert, Vorbereitung,
 Fertig, Fehlgeschlagen, Bereit, Offline). Während eines Drucks folgen
 Auftragsname mit Vorschaubild und Fortschrittsbalken, **Verbleibend**, **Fertig
-um**, **Gestartet** und **Schicht** (aktuell/gesamt), das gerade
+um**, **Start** und **Schicht** (aktuell/gesamt), das gerade
 verwendete **Filament** (bei einer zugeordneten Spule mit Name und Restmenge
 aus dem Bestand) sowie die **Temperaturen**. Ein Klick auf den Kopf öffnet den
 Status-Sensor, ein Klick auf das Filament den AMS-Slot.
