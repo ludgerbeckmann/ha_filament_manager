@@ -2222,7 +2222,7 @@ class FilamentManagerPrintCard extends HTMLElement {
       const values = config.show_general !== false ? view.general : [];
       const ofPrint = (item) => PRINT_ITEMS.includes(item.key);
       const toCell = (item) => cell(item.icon, item.label, item.value, item.entity);
-      const printValues = columns(showJob && view.job ? values.filter(ofPrint).map(toCell) : []);
+      const printValues = columns(view.job ? values.filter(ofPrint).map(toCell) : []);
       const printerValues = columns(
         showTemperatures ? view.temperatures.map(([icon, label, value]) => cell(icon, label, value)) : [],
         showFans ? view.fans.map(([icon, label, value]) => cell(icon, label, value)) : [],
@@ -2393,12 +2393,12 @@ class FilamentManagerPrintCardEditor extends HTMLElement {
           ["show_filament", "Verwendetes Filament"],
           ["show_temperatures", "Temperaturen"],
           ["show_fans", "Lüfterdrehzahlen"],
-          ["show_general", "Abschnitt „Allgemein“"],
+          ["show_general", "Weitere Werte (Zeitraffer, Drucktyp, Düse, Nutzung …)"],
         ]
           .map(([id, text]) => `<label class="option"><input id="${id}" data-flag type="checkbox" /> ${text}</label>`)
           .join("")}
         <label class="option"><input id="large_cover" type="checkbox" /> Großes Vorschaubild in voller Breite, mit Umschalter zur Kamera</label>
-        <label class="spaced">Werte im Abschnitt „Allgemein“</label>
+        <label class="spaced">Welche weiteren Werte</label>
         ${GENERAL_ITEMS.map(([key, text]) => `<label class="option"><input data-general="${key}" type="checkbox" /> ${text}</label>`).join("")}
         <label for="appearance" class="spaced">Darstellung</label>
         <select id="appearance">

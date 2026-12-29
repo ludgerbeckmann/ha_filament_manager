@@ -417,24 +417,28 @@ show_filament: true        # optional: verwendetes Filament (Standard: an)
 show_temperatures: true    # optional: Düse, Bett, Kammer (Standard: an)
 show_fans: true            # optional: Lüfterdrehzahlen (Standard: an)
 large_cover: true          # optional: großes Bild mit Umschalter zur Kamera (Standard: aus)
-show_general: true         # optional: Abschnitt „Allgemein“ (Standard: an)
-general:                   # optional: welche Kacheln der Abschnitt „Allgemein“ zeigt
+show_general: true         # optional: weitere Werte wie Zeitraffer, Düse, Nutzung (Standard: an)
+general:                   # optional: welche weiteren Werte erscheinen
   - total_usage_hours
   - nozzle_type
 appearance: dark           # optional: theme | light | dark | system
 ```
 
 Oben stehen der Druckername und ein **Status** (Druckt, Pausiert, Vorbereitung,
-Fertig, Fehlgeschlagen, Bereit, Offline). Während eines Drucks folgen
-Auftragsname mit Vorschaubild und Fortschrittsbalken, **Verbleibend**, **Fertig
-um**, **Start** und **Schicht** (aktuell/gesamt), das gerade
-verwendete **Filament** (bei einer zugeordneten Spule mit Name und Restmenge
-aus dem Bestand) sowie die **Temperaturen**. Ein Klick auf den Kopf öffnet den
-Status-Sensor, ein Klick auf das Filament den AMS-Slot.
+Fertig, Fehlgeschlagen, Bereit, Offline). Darunter ist die Karte in zwei Blöcke
+geteilt:
 
-Unter dem Fortschrittsbalken stehen **Schicht** und **Restzeit**. Neben den
-Temperaturen erscheinen die **Lüfterdrehzahlen** (Bauteil-, Zusatz- und
-Kammerlüfter, soweit der Drucker sie meldet). Mit `large_cover: true` (Editor:
+- **Aktueller Druck:** Vorschaubild, Auftragsname und Fortschrittsbalken,
+  darunter **Schicht** und **Restzeit**, dann **Start** und **Ende**, das
+  verwendete **Filament** (bei zugeordneter Spule mit Name und Restmenge) sowie
+  Zeitraffer, Drucktyp und Gewicht.
+- **Drucker:** Temperaturen, **Lüfterdrehzahlen** (soweit der Drucker sie
+  meldet), Gesamtnutzung, Düsentyp und Düsengröße.
+
+Ein Klick auf den Kopf öffnet den Status-Sensor, ein Klick auf das Filament den
+AMS-Slot, ein Klick auf einen Wert wie Gesamtnutzung die zugehörige Entität.
+
+Mit `large_cover: true` (Editor:
 „Großes Vorschaubild …“) steht das Vorschaubild in voller Breite über dem
 Balken; hat der Drucker eine Kamera in der Bambu-Lab-Integration, lässt sich
 darunter zwischen **Vorschau** und **Kamera** umschalten. Die Wahl merkt sich
@@ -444,16 +448,15 @@ Jeder Block lässt sich einzeln abschalten – praktisch, wenn du daneben schon
 die Karten der Bambu-Lab-Integration hast, die z. B. Temperaturen und Status
 zeigen. Alle Schalter gibt es auch im visuellen Editor.
 
-Der Abschnitt **Allgemein** zeigt, was nicht vom aktuellen Auftrag abhängt, als
-Kacheln. Standardmäßig sind das Gesamtnutzung, Zeitraffer, Düsentyp,
-Düsengröße, Drucktyp und das Gewicht des Drucks. Die Kacheln sind kompakt und stehen auch in schmalen Karten zu zweit nebeneinander. Mit `general:` (oder den
-Häkchen im Editor) wählst du die Kacheln aus; zusätzlich gibt es
+Mit `general:` (oder den Häkchen im Editor) wählst du die weiteren Werte aus:
+`total_usage_hours`, `timelapse`, `nozzle_type`, `nozzle_diameter`,
+`print_type` und `print_weight` sind voreingestellt; zusätzlich gibt es
 `print_status`, `speed_profile`, `wifi_signal`, `door_open` (Tür) und
-`firmware_update`. Es erscheinen nur Werte, die die
-Bambu-Lab-Integration tatsächlich liefert; Texte wie „Edelstahl“ oder
-„Leerlauf“ übersetzt Home Assistant. Ein Klick auf eine Kachel öffnet die
-zugehörige Entität. Die Karte braucht die
-Bambu-Lab-Integration (ha-bambulab) und liest deren Sensoren.
+`firmware_update`. Zeitraffer, Drucktyp, Gewicht, Status und Geschwindigkeit
+stehen beim aktuellen Druck (nur während bzw. nach einem Druck), der Rest beim
+Drucker. Es erscheinen nur Werte, die die Bambu-Lab-Integration tatsächlich
+liefert. Die Karte braucht die Bambu-Lab-Integration (ha-bambulab) und liest
+deren Sensoren.
 
 ### Einzelne Spule als Entitäten-Karte
 
