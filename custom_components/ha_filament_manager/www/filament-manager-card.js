@@ -2195,21 +2195,25 @@ class FilamentManagerPrintCard extends HTMLElement {
       const tiles = [
         ...(showTimes
           ? [
+              this._tile("Gestartet", view.start),
               showJob && view.job ? "" : this._tile("Verbleibend", view.remaining),
               this._tile("Fertig um", view.end),
               this._tile("Fertig seit", view.finishedAt),
-              this._tile("Gestartet", view.start),
             ]
           : []),
         ...(showLayers && !(showJob && view.job) ? [this._tile("Schicht", view.layers)] : []),
       ].join("");
-      const readings = [...(showTemperatures ? view.temperatures : []), ...(showFans ? view.fans : [])];
-      const temperatures =
-        readings.length
-          ? `<div class="temps">${readings
+      // Two columns, so that the values stand in line below each other; the fans start a new line.
+      const readings = [showTemperatures ? view.temperatures : [], showFans ? view.fans : []]
+        .filter((group) => group.length)
+        .map(
+          (group) =>
+            group
               .map(([icon, label, value]) => `<span class="temp"><ha-icon icon="${icon}" title="${esc(label)}"></ha-icon>${esc(label)} <b>${esc(value)}</b></span>`)
-              .join("")}</div>`
-          : "";
+              .join("") + (group.length % 2 ? "<span></span>" : "")
+        )
+        .join("");
+      const temperatures = readings ? `<div class="temps">${readings}</div>` : "";
       const filament =
         showFilament && view.filament
           ? `<div class="filament" data-entity="${esc(view.filament.entity)}">
@@ -2285,8 +2289,8 @@ class FilamentManagerPrintCard extends HTMLElement {
             linear-gradient(45deg, transparent 75%, #bbb 75%), linear-gradient(-45deg, transparent 75%, #bbb 75%);
           background-size: 6px 6px; background-position: 0 0, 0 3px, 3px -3px, -3px 0;
         }
-        .temps { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider-color); color: var(--secondary-text-color); font-size: 0.9em; }
-        .temp { display: inline-flex; align-items: center; gap: 4px; }
+        .temps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider-color); color: var(--secondary-text-color); font-size: 0.9em; }
+        .temp { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
         .temp ha-icon { --mdc-icon-size: 18px; }
         .temp b { color: var(--primary-text-color); font-weight: 500; font-variant-numeric: tabular-nums; }
         .section { margin: 16px 0 8px; font-weight: 500; color: var(--secondary-text-color); }
