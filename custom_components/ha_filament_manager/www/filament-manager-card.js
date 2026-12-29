@@ -2011,7 +2011,9 @@ class FilamentManagerPrintCard extends HTMLElement {
     const general = GENERAL_ITEMS.filter(([key]) => wanted.includes(key))
       .map(([key, label, icon]) => {
         const entity = state(key);
-        return entity ? { icon, label, value: format(entity), entity: entities[key] } : null;
+        // "Nicht in Betrieb" is long: the time lapse is simply on or off.
+        const value = entity && key === "timelapse" ? (entity.state === "on" ? "Ein" : "Aus") : entity && format(entity);
+        return entity ? { icon, label, value, entity: entities[key] } : null;
       })
       .filter(Boolean);
 
@@ -2195,10 +2197,10 @@ class FilamentManagerPrintCard extends HTMLElement {
       const tiles = [
         ...(showTimes
           ? [
-              this._tile("Gestartet", view.start),
+              this._tile("Start", view.start),
               showJob && view.job ? "" : this._tile("Verbleibend", view.remaining),
-              this._tile("Fertig um", view.end),
-              this._tile("Fertig seit", view.finishedAt),
+              this._tile("Ende", view.end),
+              this._tile("Ende", view.finishedAt),
             ]
           : []),
         ...(showLayers && !(showJob && view.job) ? [this._tile("Schicht", view.layers)] : []),
@@ -2383,7 +2385,7 @@ class FilamentManagerPrintCardEditor extends HTMLElement {
           ["show_status", "Status oben rechts"],
           ["show_job", "Auftrag mit Fortschrittsbalken"],
           ["show_cover", "Vorschaubild des Auftrags"],
-          ["show_times", "Zeiten (verbleibend, fertig um, gestartet)"],
+          ["show_times", "Zeiten (Start, Ende, verbleibend)"],
           ["show_layers", "Schicht"],
           ["show_filament", "Verwendetes Filament"],
           ["show_temperatures", "Temperaturen"],
