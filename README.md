@@ -415,6 +415,8 @@ show_times: true           # optional: verbleibend, fertig um, gestartet (Standa
 show_layers: true          # optional: Schicht (Standard: an)
 show_filament: true        # optional: verwendetes Filament (Standard: an)
 show_temperatures: true    # optional: Düse, Bett, Kammer (Standard: an)
+show_fans: true            # optional: Lüfterdrehzahlen (Standard: an)
+large_cover: true          # optional: großes Bild mit Umschalter zur Kamera (Standard: aus)
 show_general: true         # optional: Abschnitt „Allgemein“ (Standard: an)
 general:                   # optional: welche Kacheln der Abschnitt „Allgemein“ zeigt
   - total_usage_hours
@@ -429,6 +431,14 @@ um**, **Gestartet** und **Schicht** (aktuell/gesamt), das gerade
 verwendete **Filament** (bei einer zugeordneten Spule mit Name und Restmenge
 aus dem Bestand) sowie die **Temperaturen**. Ein Klick auf den Kopf öffnet den
 Status-Sensor, ein Klick auf das Filament den AMS-Slot.
+
+Unter dem Fortschrittsbalken stehen **Schicht** und **Restzeit**. Neben den
+Temperaturen erscheinen die **Lüfterdrehzahlen** (Bauteil-, Zusatz- und
+Kammerlüfter, soweit der Drucker sie meldet). Mit `large_cover: true` (Editor:
+„Großes Vorschaubild …“) steht das Vorschaubild in voller Breite über dem
+Balken; hat der Drucker eine Kamera in der Bambu-Lab-Integration, lässt sich
+darunter zwischen **Vorschau** und **Kamera** umschalten. Die Wahl merkt sich
+der Browser; ein Klick auf das Kamerabild öffnet die Kamera groß.
 
 Jeder Block lässt sich einzeln abschalten – praktisch, wenn du daneben schon
 die Karten der Bambu-Lab-Integration hast, die z. B. Temperaturen und Status

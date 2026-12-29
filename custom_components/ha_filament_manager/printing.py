@@ -104,6 +104,9 @@ PRINTER_SENSORS = (
     "print_type",
     "speed_profile",
     "wifi_signal",
+    "cooling_fan_speed",
+    "aux_fan_speed",
+    "chamber_fan_speed",
 )
 # Binary sensors of the printer card's "general" section.
 PRINTER_BINARY_SENSORS = ("timelapse", "door_open", "firmware_update")
@@ -121,6 +124,8 @@ def printer_entities(hass: HomeAssistant, serial: str) -> dict[str, str]:
             found[key] = entity_id
     if entity_id := registry.async_get_entity_id("image", BAMBULAB_DOMAIN, f"{serial}_cover_image"):
         found["cover_image"] = entity_id
+    if entity_id := registry.async_get_entity_id("camera", BAMBULAB_DOMAIN, f"{serial}_camera"):
+        found["camera"] = entity_id
     return found
 
 
