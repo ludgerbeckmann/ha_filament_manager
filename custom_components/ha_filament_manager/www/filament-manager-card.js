@@ -1814,6 +1814,9 @@ const GENERAL_ITEMS = [
   ["firmware_update", "Firmware-Update", "mdi:update", false],
 ];
 
+/** Values that belong to the print; all others describe the printer. */
+const PRINT_ITEMS = ["print_weight", "print_type", "timelapse", "print_status", "speed_profile"];
+
 /** The general tiles a card shows: its `general` list, else the defaults. */
 function generalKeys(config) {
   const chosen = config && Array.isArray(config.general) ? config.general : null;
@@ -2013,7 +2016,7 @@ class FilamentManagerPrintCard extends HTMLElement {
         const entity = state(key);
         // "Nicht in Betrieb" is long: the time lapse is simply on or off.
         const value = entity && key === "timelapse" ? (entity.state === "on" ? "Ein" : "Aus") : entity && format(entity);
-        return entity ? { icon, label, value, entity: entities[key] } : null;
+        return entity ? { key, icon, label, value, entity: entities[key] } : null;
       })
       .filter(Boolean);
 
@@ -2205,17 +2208,26 @@ class FilamentManagerPrintCard extends HTMLElement {
           : []),
         ...(showLayers && !(showJob && view.job) ? [this._tile("Schicht", view.layers)] : []),
       ].join("");
-      // Two columns, so that the values stand in line below each other; the fans start a new line.
-      const readings = [showTemperatures ? view.temperatures : [], showFans ? view.fans : []]
-        .filter((group) => group.length)
-        .map(
-          (group) =>
-            group
-              .map(([icon, label, value]) => `<span class="temp"><ha-icon icon="${icon}" title="${esc(label)}"></ha-icon>${esc(label)} <b>${esc(value)}</b></span>`)
-              .join("") + (group.length % 2 ? "<span></span>" : "")
-        )
-        .join("");
-      const temperatures = readings ? `<div class="temps">${readings}</div>` : "";
+      // Two topics: what belongs to the print (changes with every job) and what belongs to the printer.
+      // Values are listed in two columns, so that they stand in line below each other.
+      const cell = (icon, label, value, entity) =>
+        `<span class="temp" ${entity ? `data-entity="${esc(entity)}"` : ""}><ha-icon icon="${icon}" title="${esc(label)}"></ha-icon>${esc(label)} <b>${esc(value)}</b></span>`;
+      const columns = (...groups) => {
+        const cells = groups
+          .filter((group) => group.length)
+          .map((group) => group.join("") + (group.length % 2 ? "<span></span>" : ""))
+          .join("");
+        return cells ? `<div class="temps">${cells}</div>` : "";
+      };
+      const values = config.show_general !== false ? view.general : [];
+      const ofPrint = (item) => PRINT_ITEMS.includes(item.key);
+      const toCell = (item) => cell(item.icon, item.label, item.value, item.entity);
+      const printValues = columns(view.job ? values.filter(ofPrint).map(toCell) : []);
+      const printerValues = columns(
+        showTemperatures ? view.temperatures.map(([icon, label, value]) => cell(icon, label, value)) : [],
+        showFans ? view.fans.map(([icon, label, value]) => cell(icon, label, value)) : [],
+        values.filter((item) => !ofPrint(item)).map(toCell)
+      );
       const filament =
         showFilament && view.filament
           ? `<div class="filament" data-entity="${esc(view.filament.entity)}">
@@ -2224,19 +2236,8 @@ class FilamentManagerPrintCard extends HTMLElement {
                <span class="filament-detail">${esc(view.filament.detail)}</span>
              </div>`
           : "";
-      const general =
-        config.show_general !== false && view.general.length
-          ? `<div class="section">Allgemein</div>
-             <div class="general">${view.general
-               .map(
-                 (item) => `<div class="info-tile" data-entity="${esc(item.entity)}">
-                   <ha-icon icon="${item.icon}"></ha-icon>
-                   <div class="info-text"><div class="info-label">${esc(item.label)}</div><div class="info-value">${esc(item.value)}</div></div>
-                 </div>`
-               )
-               .join("")}</div>`
-          : "";
-      body = `${showJob ? (largeCover ? large : job) : ""}${tiles ? `<div class="tiles">${tiles}</div>` : ""}${filament}${temperatures}${general}`;
+      const print = `${showJob ? (largeCover ? large : job) : ""}${tiles ? `<div class="tiles">${tiles}</div>` : ""}${filament}${printValues}`;
+      body = `${print ? `<div class="section">Aktueller Druck</div>${print}` : ""}${printerValues ? `<div class="section printer">Drucker</div>${printerValues}` : ""}`;
     }
 
     const title = config.title !== undefined && config.title !== "" ? config.title : view && !view.none ? view.name : "Drucker";
@@ -2291,11 +2292,13 @@ class FilamentManagerPrintCard extends HTMLElement {
             linear-gradient(45deg, transparent 75%, #bbb 75%), linear-gradient(-45deg, transparent 75%, #bbb 75%);
           background-size: 6px 6px; background-position: 0 0, 0 3px, 3px -3px, -3px 0;
         }
-        .temps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider-color); color: var(--secondary-text-color); font-size: 0.9em; }
+        .temps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin-top: 12px; color: var(--secondary-text-color); font-size: 0.9em; }
         .temp { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
-        .temp ha-icon { --mdc-icon-size: 18px; }
+        .temp ha-icon { --mdc-icon-size: 18px; flex: none; }
         .temp b { color: var(--primary-text-color); font-weight: 500; font-variant-numeric: tabular-nums; }
-        .section { margin: 16px 0 8px; font-weight: 500; color: var(--secondary-text-color); }
+        .section { margin: 0 0 8px; font-size: 0.75em; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary-text-color); }
+        .section.printer { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--divider-color); }
+        .temp[data-entity] { cursor: pointer; }
         .general { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 6px; }
         .info-tile {
           display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 8px; cursor: pointer;
@@ -2390,12 +2393,12 @@ class FilamentManagerPrintCardEditor extends HTMLElement {
           ["show_filament", "Verwendetes Filament"],
           ["show_temperatures", "Temperaturen"],
           ["show_fans", "Lüfterdrehzahlen"],
-          ["show_general", "Abschnitt „Allgemein“"],
+          ["show_general", "Weitere Werte (Zeitraffer, Drucktyp, Düse, Nutzung …)"],
         ]
           .map(([id, text]) => `<label class="option"><input id="${id}" data-flag type="checkbox" /> ${text}</label>`)
           .join("")}
         <label class="option"><input id="large_cover" type="checkbox" /> Großes Vorschaubild in voller Breite, mit Umschalter zur Kamera</label>
-        <label class="spaced">Werte im Abschnitt „Allgemein“</label>
+        <label class="spaced">Welche weiteren Werte</label>
         ${GENERAL_ITEMS.map(([key, text]) => `<label class="option"><input data-general="${key}" type="checkbox" /> ${text}</label>`).join("")}
         <label for="appearance" class="spaced">Darstellung</label>
         <select id="appearance">
