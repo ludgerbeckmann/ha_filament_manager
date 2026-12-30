@@ -1643,7 +1643,10 @@ const EDITOR_STYLE = `
           color: var(--primary-text-color);
           cursor: pointer;
         }
+        summary { margin-top: 20px; padding: 4px; cursor: pointer; color: var(--primary-color); }
+        .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; }
         .option input {
+          flex: none;
           width: 18px;
           height: 18px;
           margin: 0;
@@ -1985,7 +1988,9 @@ class FilamentManagerPrintCard extends HTMLElement {
 
     const trayId = (snapshot.slots || []).find((id) => states[id] && states[id].attributes.active === true);
     let filament = null;
-    if (trayId && active) {
+    const tray = trayId && states[trayId];
+    // At the start of a print the tray can still read "Empty": nothing to show then.
+    if (tray && active && tray.attributes.empty !== true && tray.state !== "Empty") {
       const attributes = states[trayId].attributes;
       const spool = (snapshot.spools || []).find((item) => item.ams_slot === trayId);
       const color = typeof attributes.color === "string" && /^#?[0-9a-f]{6}/i.test(attributes.color) ? `#${attributes.color.replace("#", "").slice(0, 6)}` : null;
@@ -2014,6 +2019,7 @@ class FilamentManagerPrintCard extends HTMLElement {
     const general = GENERAL_ITEMS.filter(([key]) => wanted.includes(key))
       .map(([key, label, icon]) => {
         const entity = state(key);
+        if (key === "print_weight" && entity && !(Number(entity.state) > 0)) return null; // not known yet
         // "Nicht in Betrieb" is long: the time lapse is simply on or off.
         const value = entity && key === "timelapse" ? (entity.state === "on" ? "Ein" : "Aus") : entity && format(entity);
         return entity ? { key, icon, label, value, entity: entities[key] } : null;
@@ -2049,7 +2055,7 @@ class FilamentManagerPrintCard extends HTMLElement {
       cover: showJob && cover && cover.attributes.entity_picture ? cover.attributes.entity_picture : null,
       progress,
       remaining: minutes !== null ? formatDuration(minutes) : "",
-      end: active && end ? this._formatTime(end) : "",
+      end: active && end && minutes > 0 ? this._formatTime(end) : "",
       start: showJob && start ? this._formatTime(start) : "",
       finishedAt: !active && showJob && end ? this._formatTime(end) : "",
       layers: showJob && layer !== null && layers ? `${layer} / ${layers}` : "",
@@ -2173,7 +2179,7 @@ class FilamentManagerPrintCard extends HTMLElement {
       }
       const toggle = camera
         ? `<div class="media-toggle">${[
-            ["cover", "mdi:image-outline", "Vorschau"],
+            ["cover", view.job ? "mdi:image-outline" : "mdi:information-outline", view.job ? "Vorschau" : "Status"],
             ["camera", "mdi:video-outline", "Kamera"],
           ]
             .map(
@@ -2182,10 +2188,22 @@ class FilamentManagerPrintCard extends HTMLElement {
             )
             .join("")}</div>`
         : "";
-      const idle = `<div class="idle">${view.status === "offline" ? "Der Drucker ist nicht erreichbar." : "Kein Druck aktiv."}</div>`;
-      const large = `${media}${toggle}${
-        view.job ? `<div class="job-name" title="${esc(view.job)}">${esc(view.job)}</div>${bar}${below}` : idle
-      }`;
+      // No print: say so in a friendly way, in the colour of the state.
+      const [headline, hint] =
+        view.status === "offline"
+          ? ["Drucker ist aus", "Sobald er eingeschaltet ist, erscheinen hier seine Werte."]
+          : view.status === "idle"
+            ? ["Bereit für den nächsten Druck", "Kein Druck aktiv."]
+            : ["Kein Druck aktiv", ""];
+      const idle = `<div class="hero" style="--tone:${view.status === "offline" ? "#7e8ce0" : "#03a9f4"}">
+          <span class="hero-icon"><ha-icon icon="${view.status === "offline" ? "mdi:power-sleep" : "mdi:printer-3d"}"></ha-icon></span>
+          <span class="hero-title">${headline}</span>
+          ${hint ? `<span class="hero-hint">${hint}</span>` : ""}
+        </div>`;
+      // Without a print the resting state takes the place of the picture, the switch stays below it.
+      const large = view.job
+        ? `${media}${toggle}<div class="job-name" title="${esc(view.job)}">${esc(view.job)}</div>${bar}${below}`
+        : `${showingCamera ? media : idle}${toggle}`;
       const job = view.job
         ? `<div class="job">
              ${showCover && view.cover ? `<img class="cover" src="${esc(view.cover)}" alt="" />` : ""}
@@ -2195,7 +2213,7 @@ class FilamentManagerPrintCard extends HTMLElement {
                ${below}
              </div>
            </div>`
-        : `<div class="idle">${view.status === "offline" ? "Der Drucker ist nicht erreichbar." : "Kein Druck aktiv."}</div>`;
+        : idle;
       // Time left and layer are under the progress bar; as tiles only when the job is hidden.
       const tiles = [
         ...(showTimes
@@ -2211,7 +2229,7 @@ class FilamentManagerPrintCard extends HTMLElement {
       // Two topics: what belongs to the print (changes with every job) and what belongs to the printer.
       // Values are listed in two columns, so that they stand in line below each other.
       const cell = (icon, label, value, entity) =>
-        `<span class="temp" ${entity ? `data-entity="${esc(entity)}"` : ""}><ha-icon icon="${icon}" title="${esc(label)}"></ha-icon>${esc(label)} <b>${esc(value)}</b></span>`;
+        `<span class="temp ${icon === "mdi:fan" ? "fan" : /nozzle-heat|radiator|thermometer/.test(icon) ? "heat" : ""}" ${entity ? `data-entity="${esc(entity)}"` : ""}><ha-icon icon="${icon}" title="${esc(label)}"></ha-icon>${esc(label)} <b>${esc(value)}</b></span>`;
       const columns = (...groups) => {
         const cells = groups
           .filter((group) => group.length)
@@ -2223,7 +2241,7 @@ class FilamentManagerPrintCard extends HTMLElement {
       const ofPrint = (item) => PRINT_ITEMS.includes(item.key);
       const toCell = (item) => cell(item.icon, item.label, item.value, item.entity);
       const printValues = columns(view.job ? values.filter(ofPrint).map(toCell) : []);
-      const printerValues = columns(
+      const printerValues = config.show_printer === false ? "" : columns(
         showTemperatures ? view.temperatures.map(([icon, label, value]) => cell(icon, label, value)) : [],
         showFans ? view.fans.map(([icon, label, value]) => cell(icon, label, value)) : [],
         values.filter((item) => !ofPrint(item)).map(toCell)
@@ -2237,7 +2255,7 @@ class FilamentManagerPrintCard extends HTMLElement {
              </div>`
           : "";
       const print = `${showJob ? (largeCover ? large : job) : ""}${tiles ? `<div class="tiles">${tiles}</div>` : ""}${filament}${printValues}`;
-      body = `${print ? `<div class="section">Aktueller Druck</div>${print}` : ""}${printerValues ? `<div class="section printer">Drucker</div>${printerValues}` : ""}`;
+      body = `${print ? `${view.job ? `<div class="section">Aktueller Druck</div>` : ""}${print}` : ""}${printerValues ? `<div class="section printer">Drucker</div>${printerValues}` : ""}`;
     }
 
     const title = config.title !== undefined && config.title !== "" ? config.title : view && !view.none ? view.name : "Drucker";
@@ -2292,8 +2310,17 @@ class FilamentManagerPrintCard extends HTMLElement {
             linear-gradient(45deg, transparent 75%, #bbb 75%), linear-gradient(-45deg, transparent 75%, #bbb 75%);
           background-size: 6px 6px; background-position: 0 0, 0 3px, 3px -3px, -3px 0;
         }
-        .temps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin-top: 12px; color: var(--secondary-text-color); font-size: 0.9em; }
-        .temp { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+        .temps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--secondary-background-color); color: var(--secondary-text-color); font-size: 0.9em; }
+        .temp ha-icon { color: var(--primary-color); }
+        .temp.heat ha-icon { color: #ff9800; }
+        .temp.fan ha-icon { color: #29b6f6; }
+        .hero + .media-toggle { margin-top: 8px; margin-bottom: 0; }
+        .hero { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 12px; text-align: center; border-radius: 12px;
+          background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 22%, transparent), transparent 75%), var(--secondary-background-color); }
+        .hero-icon { display: flex; padding: 14px; margin-bottom: 6px; border-radius: 50%; color: var(--tone); background: color-mix(in srgb, var(--tone) 18%, transparent); --mdc-icon-size: 34px; }
+        .hero-title { font-size: 1.1em; font-weight: 500; color: var(--primary-text-color); }
+        .hero-hint { font-size: 0.85em; color: var(--secondary-text-color); }
+        .temp { display: flex; align-items: center; gap: 5px; min-width: 0; }
         .temp ha-icon { --mdc-icon-size: 18px; flex: none; }
         .temp b { color: var(--primary-text-color); font-weight: 500; font-variant-numeric: tabular-nums; }
         .section { margin: 0 0 8px; font-size: 0.75em; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary-text-color); }
@@ -2316,6 +2343,10 @@ class FilamentManagerPrintCard extends HTMLElement {
       </ha-card>
     `;
     this._placeCamera();
+    // A preview that cannot be loaded is taken away instead of showing a broken picture.
+    this.shadowRoot.querySelectorAll("img.cover, img.media-image").forEach((image) => {
+      image.addEventListener("error", () => (image.closest(".media") || image).remove());
+    });
     this.shadowRoot.querySelectorAll("button[data-view]").forEach((button) => {
       button.addEventListener("click", () => this._setMediaView(button.getAttribute("data-view")));
     });
@@ -2383,23 +2414,30 @@ class FilamentManagerPrintCardEditor extends HTMLElement {
         <input id="title" type="text" autocomplete="off" />
         <label for="printer" class="spaced">Drucker</label>
         <select id="printer"><option value="">Erster Drucker</option></select>
-        <label class="spaced">Anzeigen</label>
-        ${[
-          ["show_status", "Status oben rechts"],
-          ["show_job", "Auftrag mit Fortschrittsbalken"],
-          ["show_cover", "Vorschaubild des Auftrags"],
-          ["show_times", "Zeiten (Start, Ende, verbleibend)"],
-          ["show_layers", "Schicht"],
-          ["show_filament", "Verwendetes Filament"],
-          ["show_temperatures", "Temperaturen"],
-          ["show_fans", "Lüfterdrehzahlen"],
-          ["show_general", "Weitere Werte (Zeitraffer, Drucktyp, Düse, Nutzung …)"],
-        ]
-          .map(([id, text]) => `<label class="option"><input id="${id}" data-flag type="checkbox" /> ${text}</label>`)
-          .join("")}
-        <label class="option"><input id="large_cover" type="checkbox" /> Großes Vorschaubild in voller Breite, mit Umschalter zur Kamera</label>
-        <label class="spaced">Welche weiteren Werte</label>
-        ${GENERAL_ITEMS.map(([key, text]) => `<label class="option"><input data-general="${key}" type="checkbox" /> ${text}</label>`).join("")}
+        <label class="option"><input id="large_cover" type="checkbox" /> Großes Bild mit Umschalter zur Kamera</label>
+        <label class="option"><input id="show_filament" data-flag type="checkbox" /> Verwendetes Filament</label>
+        <label class="option"><input id="show_printer" data-flag type="checkbox" /> Werte des Druckers</label>
+        <details>
+          <summary>Weitere Anpassungen</summary>
+          <div class="columns">
+            ${[
+              ["show_status", "Status"],
+              ["show_job", "Auftrag"],
+              ["show_cover", "Vorschaubild"],
+              ["show_times", "Zeiten"],
+              ["show_layers", "Schicht"],
+              ["show_temperatures", "Temperaturen"],
+              ["show_fans", "Lüfter"],
+              ["show_general", "Weitere Werte"],
+            ]
+              .map(([id, text]) => `<label class="option"><input id="${id}" data-flag type="checkbox" /> ${text}</label>`)
+              .join("")}
+          </div>
+          <label class="spaced">Welche weiteren Werte</label>
+          <div class="columns">
+            ${GENERAL_ITEMS.map(([key, text]) => `<label class="option"><input data-general="${key}" type="checkbox" /> ${text}</label>`).join("")}
+          </div>
+        </details>
         <label for="appearance" class="spaced">Darstellung</label>
         <select id="appearance">
           <option value="theme">Wie das Theme von Home Assistant (Standard)</option>
