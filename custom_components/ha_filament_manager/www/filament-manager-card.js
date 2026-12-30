@@ -2179,7 +2179,7 @@ class FilamentManagerPrintCard extends HTMLElement {
       }
       const toggle = camera
         ? `<div class="media-toggle">${[
-            ["cover", view.job ? "mdi:image-outline" : "mdi:information-outline", view.job ? "Vorschau" : "Status"],
+            ["cover", "mdi:image-outline", "Vorschau"],
             ["camera", "mdi:video-outline", "Kamera"],
           ]
             .map(
@@ -2188,19 +2188,8 @@ class FilamentManagerPrintCard extends HTMLElement {
             )
             .join("")}</div>`
         : "";
-      // No print: say so in a friendly way, in the colour of the state.
-      const [headline, hint] =
-        view.status === "offline"
-          ? ["Drucker ist aus", "Sobald er eingeschaltet ist, erscheinen hier seine Werte."]
-          : view.status === "idle"
-            ? ["Bereit für den nächsten Druck", "Kein Druck aktiv."]
-            : ["Kein Druck aktiv", ""];
-      const idle = `<div class="hero" style="--tone:${view.status === "offline" ? "#7e8ce0" : "#03a9f4"}">
-          <span class="hero-icon"><ha-icon icon="${view.status === "offline" ? "mdi:power-sleep" : "mdi:printer-3d"}"></ha-icon></span>
-          <span class="hero-title">${headline}</span>
-          ${hint ? `<span class="hero-hint">${hint}</span>` : ""}
-        </div>`;
-      // Without a print the resting state takes the place of the picture, the switch stays below it.
+      // No print: a picture-sized placeholder is enough, the state is already named at the top.
+      const idle = `<div class="placeholder"><ha-icon icon="${view.status === "offline" ? "mdi:power-sleep" : "mdi:printer-3d"}"></ha-icon></div>`;
       const large = view.job
         ? `${media}${toggle}<div class="job-name" title="${esc(view.job)}">${esc(view.job)}</div>${bar}${below}`
         : `${showingCamera ? media : idle}${toggle}`;
@@ -2213,7 +2202,7 @@ class FilamentManagerPrintCard extends HTMLElement {
                ${below}
              </div>
            </div>`
-        : idle;
+        : idle.replace('class="placeholder"', 'class="placeholder low"');
       // Time left and layer are under the progress bar; as tiles only when the job is hidden.
       const tiles = [
         ...(showTimes
@@ -2314,12 +2303,9 @@ class FilamentManagerPrintCard extends HTMLElement {
         .temp ha-icon { color: var(--primary-color); }
         .temp.heat ha-icon { color: #ff9800; }
         .temp.fan ha-icon { color: #29b6f6; }
-        .hero + .media-toggle { margin-top: 8px; margin-bottom: 0; }
-        .hero { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 12px; text-align: center; border-radius: 12px;
-          background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 22%, transparent), transparent 75%), var(--secondary-background-color); }
-        .hero-icon { display: flex; padding: 14px; margin-bottom: 6px; border-radius: 50%; color: var(--tone); background: color-mix(in srgb, var(--tone) 18%, transparent); --mdc-icon-size: 34px; }
-        .hero-title { font-size: 1.1em; font-weight: 500; color: var(--primary-text-color); }
-        .hero-hint { font-size: 0.85em; color: var(--secondary-text-color); }
+        .placeholder { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; border-radius: 10px; background: var(--secondary-background-color); color: var(--secondary-text-color); --mdc-icon-size: 48px; }
+        .placeholder.low { aspect-ratio: auto; height: 88px; }
+        .placeholder + .media-toggle { margin-top: 8px; margin-bottom: 0; }
         .temp { display: flex; align-items: center; gap: 8px; min-width: 0; }
         .temp-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
         .temp small { font-size: 0.85em; }
