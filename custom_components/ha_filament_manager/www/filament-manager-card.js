@@ -2229,7 +2229,7 @@ class FilamentManagerPrintCard extends HTMLElement {
       // Two topics: what belongs to the print (changes with every job) and what belongs to the printer.
       // Values are listed in two columns, so that they stand in line below each other.
       const cell = (icon, label, value, entity) =>
-        `<span class="temp ${icon === "mdi:fan" ? "fan" : /nozzle-heat|radiator|thermometer/.test(icon) ? "heat" : ""}" ${entity ? `data-entity="${esc(entity)}"` : ""}><ha-icon icon="${icon}" title="${esc(label)}"></ha-icon>${esc(label)} <b>${esc(value)}</b></span>`;
+        `<span class="temp ${icon === "mdi:fan" ? "fan" : /nozzle-heat|radiator|thermometer/.test(icon) ? "heat" : ""}" ${entity ? `data-entity="${esc(entity)}"` : ""}><ha-icon icon="${icon}" title="${esc(label)}"></ha-icon><span class="temp-text"><small>${esc(label)}</small><b>${esc(value)}</b></span></span>`;
       const columns = (...groups) => {
         const cells = groups
           .filter((group) => group.length)
@@ -2310,7 +2310,7 @@ class FilamentManagerPrintCard extends HTMLElement {
             linear-gradient(45deg, transparent 75%, #bbb 75%), linear-gradient(-45deg, transparent 75%, #bbb 75%);
           background-size: 6px 6px; background-position: 0 0, 0 3px, 3px -3px, -3px 0;
         }
-        .temps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--secondary-background-color); color: var(--secondary-text-color); font-size: 0.9em; }
+        .temps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--secondary-background-color); color: var(--secondary-text-color); font-size: 0.9em; }
         .temp ha-icon { color: var(--primary-color); }
         .temp.heat ha-icon { color: #ff9800; }
         .temp.fan ha-icon { color: #29b6f6; }
@@ -2320,7 +2320,9 @@ class FilamentManagerPrintCard extends HTMLElement {
         .hero-icon { display: flex; padding: 14px; margin-bottom: 6px; border-radius: 50%; color: var(--tone); background: color-mix(in srgb, var(--tone) 18%, transparent); --mdc-icon-size: 34px; }
         .hero-title { font-size: 1.1em; font-weight: 500; color: var(--primary-text-color); }
         .hero-hint { font-size: 0.85em; color: var(--secondary-text-color); }
-        .temp { display: flex; align-items: center; gap: 5px; min-width: 0; }
+        .temp { display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .temp-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+        .temp small { font-size: 0.85em; }
         .temp ha-icon { --mdc-icon-size: 18px; flex: none; }
         .temp b { color: var(--primary-text-color); font-weight: 500; font-variant-numeric: tabular-nums; }
         .section { margin: 0 0 8px; font-size: 0.75em; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary-text-color); }
