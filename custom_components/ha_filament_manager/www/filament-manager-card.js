@@ -277,7 +277,7 @@ class FilamentManagerCard extends HTMLElement {
       boxes,
       spools,
       slots: snapshot.slots || [],
-      ams: this._collectAms(snapshot.ams || [], spools, states),
+      ams: this._collectAms(snapshot.ams || [], spools, states, this._printersOff(snapshot, states)),
       amsSync: snapshot.ams_sync || null,
       cloud: snapshot.cloud,
       print: snapshot.print_notification,
@@ -285,12 +285,24 @@ class FilamentManagerCard extends HTMLElement {
     };
   }
 
+  /** Every printer is switched off: what the AMS sensors say is then from before. */
+  _printersOff(snapshot, states) {
+    const printers = snapshot.printers || [];
+    return (
+      printers.length > 0 &&
+      printers.every((printer) => {
+        const status = printer.entities && states[printer.entities.print_status];
+        return status && (status.state === "offline" || status.state === "unavailable");
+      })
+    );
+  }
+
   /**
    * The AMS units of the Bambu Lab integration with the state of their trays.
    * While the printer is not reachable the sensors are "unavailable"; the last
    * state the integration remembered (`last`) is shown then, marked as stale.
    */
-  _collectAms(units, spools, states) {
+  _collectAms(units, spools, states, off = false) {
     const unavailable = (state) => !state || state.state === "unavailable" || state.state === "unknown";
     const climate = (entityId, last) => {
       const state = entityId ? states[entityId] : undefined;
@@ -319,8 +331,8 @@ class FilamentManagerCard extends HTMLElement {
           type: attributes.type || "",
           color,
           remain: attributes.remain !== null && attributes.remain !== undefined && Number.isFinite(remain) && remain >= 0 ? remain : null,
-          active: live && attributes.active === true,
-          stale: !live,
+          active: live && !off && attributes.active === true,
+          stale: !live || off,
           spool,
         };
       });
@@ -329,7 +341,7 @@ class FilamentManagerCard extends HTMLElement {
         humidityValue: humidity.value,
         temperatureValue: temperature.value,
         temperatureUnit: temperature.unit || "°C",
-        stale: temperature.stale || humidity.stale || slots.some((slot) => slot.stale && !slot.unknown),
+        stale: off || temperature.stale || humidity.stale || slots.some((slot) => slot.stale && !slot.unknown),
         slots,
       };
     });
@@ -1820,6 +1832,9 @@ const GENERAL_ITEMS = [
 /** Values that belong to the print; all others describe the printer. */
 const PRINT_ITEMS = ["print_weight", "print_type", "timelapse", "print_status", "speed_profile"];
 
+/** What stays true while the printer is switched off. */
+const LASTING_ITEMS = ["total_usage_hours", "nozzle_type", "nozzle_diameter"];
+
 /** The general tiles a card shows: its `general` list, else the defaults. */
 function generalKeys(config) {
   const chosen = config && Array.isArray(config.general) ? config.general : null;
@@ -1964,6 +1979,8 @@ class FilamentManagerPrintCard extends HTMLElement {
     // A printer that is switched off makes its sensors "unavailable": that is "offline", not "unknown".
     const rawStatus = entities.print_status ? states[entities.print_status] : undefined;
     const status = rawStatus ? (rawStatus.state === "unavailable" ? "offline" : NO_VALUE.includes(rawStatus.state) ? "unknown" : rawStatus.state) : "unknown";
+    // A switched-off printer reports "offline", but its sensors keep their last readings.
+    const offline = status === "offline";
     const [statusText, statusColor] = PRINT_STATUS[status] || [status === "unknown" ? "Unbekannt" : status, "#9e9e9e"];
     const active = PRINT_ACTIVE.includes(status);
     const showJob = active || status === "finish" || status === "failed";
@@ -2015,7 +2032,7 @@ class FilamentManagerPrintCard extends HTMLElement {
       const unit = entity.attributes.unit_of_measurement;
       return unit ? `${entity.state} ${unit}` : entity.state;
     };
-    const wanted = generalKeys(config);
+    const wanted = generalKeys(config).filter((key) => !offline || LASTING_ITEMS.includes(key));
     const general = GENERAL_ITEMS.filter(([key]) => wanted.includes(key))
       .map(([key, label, icon]) => {
         const entity = state(key);
@@ -2038,7 +2055,7 @@ class FilamentManagerPrintCard extends HTMLElement {
       ["Kammerlüfter", "chamber_fan_speed"],
     ]
       .map(([label, key]) => ["mdi:fan", label, number(key) === null ? null : `${Math.round(number(key))} %`])
-      .filter((item) => item[2]);
+      .filter((item) => item[2] && !offline);
 
     const cover = entities.cover_image && states[entities.cover_image];
     const layer = number("current_layer");
@@ -2063,7 +2080,7 @@ class FilamentManagerPrintCard extends HTMLElement {
         ["mdi:printer-3d-nozzle-heat-outline", "Düse", temperature("nozzle_temp")],
         ["mdi:radiator", "Bett", temperature("bed_temp")],
         ["mdi:thermometer", "Kammer", temperature("chamber_temp")],
-      ].filter((item) => item[2]),
+      ].filter((item) => item[2] && !offline),
       filament,
       general,
       camera,
