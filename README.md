@@ -417,6 +417,7 @@ show_filament: true        # optional: verwendetes Filament (Standard: an)
 show_temperatures: true    # optional: Düse, Bett, Kammer (Standard: an)
 show_fans: true            # optional: Lüfterdrehzahlen (Standard: an)
 large_cover: true          # optional: großes Bild mit Umschalter zur Kamera (Standard: aus)
+show_printer: true         # optional: Block „Drucker“ (Standard: an)
 show_general: true         # optional: weitere Werte wie Zeitraffer, Düse, Nutzung (Standard: an)
 general:                   # optional: welche weiteren Werte erscheinen
   - total_usage_hours
@@ -434,6 +435,16 @@ geteilt:
   Zeitraffer, Drucktyp und Gewicht.
 - **Drucker:** Temperaturen, **Lüfterdrehzahlen** (soweit der Drucker sie
   meldet), Gesamtnutzung, Düsentyp und Düsengröße.
+
+Läuft kein Druck, steht anstelle des Bildes ein Platzhalter. Ist der Drucker
+ausgeschaltet, zeigt die Karte nur noch, was dann noch gilt: Gesamtnutzung,
+Düsentyp und Düsengröße (Temperaturen, Lüfter und WLAN-Signal wären alte
+Werte). Auch der AMS-Abschnitt der Filament-Karte ist dann als „zuletzt
+bekannt“ markiert.
+
+Im visuellen Editor stehen nur die drei wichtigsten Schalter offen (großes Bild,
+Filament, Werte des Druckers, die letzte Option auch als `show_printer: false`);
+alles Weitere ist unter **Weitere Anpassungen** eingeklappt.
 
 Ein Klick auf den Kopf öffnet den Status-Sensor, ein Klick auf das Filament den
 AMS-Slot, ein Klick auf einen Wert wie Gesamtnutzung die zugehörige Entität.
